@@ -146,7 +146,7 @@ public static class DesktopApps
     private static bool IsFieldCode(string argument) =>
         argument.Length == 2 && argument[0] == '%' && char.IsAsciiLetter(argument[1]);
 
-    private static string Quote(string argument) =>
+    internal static string Quote(string argument) =>
         argument.Length > 0 && argument.All(c => char.IsAsciiLetterOrDigit(c) || "_.,:/=+-@%".Contains(c))
             ? argument
             : "\"" + argument.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";

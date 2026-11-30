@@ -91,26 +91,53 @@ internal sealed class UnixControlServer(
         }
     }
 
-    /// <summary>The user and group of the process that connected, as recorded by the kernel (Linux).</summary>
+    /// <summary>The user and group of the process that connected, as recorded by the kernel.</summary>
     private static CallerIdentity? PeerCredentials(Socket client)
     {
-        if (!OperatingSystem.IsLinux())
-            return null;
-
-        const int solSocket = 1;
-        const int soPeerCred = 17;
-        Span<byte> credentials = stackalloc byte[12]; // struct ucred { pid, uid, gid }
         try
         {
-            if (client.GetRawSocketOption(solSocket, soPeerCred, credentials) != credentials.Length)
-                return null;
+            if (OperatingSystem.IsLinux())
+            {
+                const int solSocket = 1;
+                const int soPeerCred = 17;
+                Span<byte> credentials = stackalloc byte[12]; // struct ucred { pid, uid, gid }
+                return client.GetRawSocketOption(solSocket, soPeerCred, credentials) == credentials.Length
+                    ? new CallerIdentity(
+                        BitConverter.ToUInt32(credentials[4..8]), BitConverter.ToUInt32(credentials[8..12]))
+                    : null;
+            }
+
+            if (OperatingSystem.IsMacOS())
+            {
+                const int solLocal = 0;
+                const int localPeerCred = 1;
+                Span<byte> credentials = stackalloc byte[XucredSize];
+                var length = client.GetRawSocketOption(solLocal, localPeerCred, credentials);
+                return ParseXucred(credentials[..length]);
+            }
         }
         catch (SocketException)
         {
-            return null;
+            // fall through: the caller stays unidentified and cannot launch anything
         }
 
+        return null;
+    }
+
+    private const int XucredSize = 76;
+
+    /// <summary>
+    /// Reads macOS's struct xucred { u_int cr_version; uid_t cr_uid; short
+    /// cr_ngroups; gid_t cr_groups[16]; }. The first group is the effective one.
+    /// </summary>
+    internal static CallerIdentity? ParseXucred(ReadOnlySpan<byte> credentials)
+    {
+        if (credentials.Length < 16)
+            return null;
+        var groupCount = BitConverter.ToInt16(credentials[8..10]);
+        if (groupCount < 1)
+            return null;
         return new CallerIdentity(
-            BitConverter.ToUInt32(credentials[4..8]), BitConverter.ToUInt32(credentials[8..12]));
+            BitConverter.ToUInt32(credentials[4..8]), BitConverter.ToUInt32(credentials[12..16]));
     }
 }

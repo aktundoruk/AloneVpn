@@ -106,6 +106,24 @@ internal static class OpenVpnArgs
         return args;
     }
 
+    /// <summary>
+    /// Arguments used by the background service on macOS: a utun device that
+    /// OpenVPN addresses itself, and nothing pushed by the server that would
+    /// change routing or DNS. No hook is needed.
+    /// </summary>
+    public static List<string> ForMacService(string configPath, int managementPort, string managementPasswordFile) =>
+    [
+        "--config", configPath,
+        "--dev", "utun",
+        "--dev-type", "tun",
+        "--route-nopull",
+        "--management", "127.0.0.1", managementPort.ToString(), managementPasswordFile,
+        "--management-hold",
+        "--management-query-passwords",
+        "--auth-retry", "none",
+        "--verb", "3",
+    ];
+
     private static void AddAuthFile(List<string> args, string? authFile)
     {
         if (authFile is not null)

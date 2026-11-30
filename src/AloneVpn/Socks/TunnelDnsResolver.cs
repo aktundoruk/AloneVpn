@@ -13,7 +13,8 @@ namespace AloneVpn.Socks;
 /// system resolver is deliberately not used: it would send the query over the
 /// normal connection and reveal (or get a filtered answer for) the name.
 /// </summary>
-internal sealed class TunnelDnsResolver(IPAddress outboundAddress, IReadOnlyList<IPEndPoint> servers)
+internal sealed class TunnelDnsResolver(
+    IPAddress outboundAddress, IReadOnlyList<IPEndPoint> servers, Action<Socket>? configureOutbound = null)
 {
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan MaxCacheTime = TimeSpan.FromMinutes(5);
@@ -63,6 +64,7 @@ internal sealed class TunnelDnsResolver(IPAddress outboundAddress, IReadOnlyList
         {
             // A fresh socket per query gives every query a random source port.
             using var socket = new Socket(server.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+            configureOutbound?.Invoke(socket);
             socket.Bind(new IPEndPoint(outboundAddress, 0));
             await socket.SendToAsync(query, SocketFlags.None, server, timeout.Token);
 

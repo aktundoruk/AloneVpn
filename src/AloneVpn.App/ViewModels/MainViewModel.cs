@@ -593,9 +593,10 @@ public partial class MainViewModel : ViewModelBase
                 RunningApps.Add(new AvailableApp(title, detail, entry, launches ? "Listeye ekle" : "Tünele al", AddAppAsync));
     }
 
-    /// <summary>Linux: the applications the desktop menu knows; the list entry is the command that starts one.</summary>
+    /// <summary>Linux and macOS: the installed applications; the list entry is the command that starts one.</summary>
     private static List<(string Title, string Detail, string Entry)> FindInstalledApps() =>
-        DesktopApps.Installed().Select(app => (app.Name, app.CommandLine, app.CommandLine)).ToList();
+        (OperatingSystem.IsMacOS() ? MacApps.Installed() : DesktopApps.Installed())
+        .Select(app => (app.Name, app.CommandLine, app.CommandLine)).ToList();
 
     /// <summary>Windows: programs that currently show a window, one entry per executable name.</summary>
     private static List<(string Title, string Detail, string Entry)> FindRunningApps()
@@ -658,14 +659,30 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        // Linux: pkexec shows the desktop's own password dialog.
+        // Linux: pkexec shows the desktop's own password dialog. macOS: AppleScript's
+        // "with administrator privileges" shows the system's.
         var manual = $"Servisi kurmak için terminalde şunu çalıştırın: sudo \"{cli}\" service install";
         try
         {
-            var psi = new ProcessStartInfo("pkexec") { UseShellExecute = false };
-            psi.ArgumentList.Add(cli);
-            psi.ArgumentList.Add("service");
-            psi.ArgumentList.Add("install");
+            ProcessStartInfo psi;
+            if (OperatingSystem.IsMacOS())
+            {
+                // The path is quoted for the shell (single quotes), then the whole
+                // command for AppleScript (backslash before \ and ").
+                var shell = $"'{cli.Replace("'", "'\\''")}' service install";
+                var script = shell.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                psi = new ProcessStartInfo("osascript") { UseShellExecute = false };
+                psi.ArgumentList.Add("-e");
+                psi.ArgumentList.Add($"do shell script \"{script}\" with administrator privileges");
+            }
+            else
+            {
+                psi = new ProcessStartInfo("pkexec") { UseShellExecute = false };
+                psi.ArgumentList.Add(cli);
+                psi.ArgumentList.Add("service");
+                psi.ArgumentList.Add("install");
+            }
+
             using var process = Process.Start(psi);
             if (process is null)
             {
@@ -675,11 +692,11 @@ public partial class MainViewModel : ViewModelBase
 
             await process.WaitForExitAsync();
             if (process.ExitCode != 0)
-                Error = $"Servis kurulamadı (pkexec çıkış kodu {process.ExitCode}). {manual}";
+                Error = $"Servis kurulamadı (çıkış kodu {process.ExitCode}). {manual}";
         }
         catch (Win32Exception)
         {
-            Error = manual; // pkexec is not installed
+            Error = manual; // the helper (pkexec / osascript) is not available
         }
     });
 }

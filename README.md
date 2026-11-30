@@ -8,7 +8,7 @@ Yalnızca seçtiğin uygulamaların trafiğini tünele sokan OpenVPN istemcisi. 
 |---|---|
 | Windows | Masaüstü uygulaması ve arka plan servisi gerçek sunucu ve Discord ile denendi, çalışıyor. |
 | Linux | Servis, masaüstü uygulaması ve komut satırı yazıldı. WSL'de sahte bir OpenVPN ve gerçek systemd ile uçtan uca test edildi; gerçek bir OpenVPN sunucusuna ve gerçek bir masaüstüne karşı henüz denenmedi. |
-| macOS | Henüz yok. Arayüz macOS'ta da çalışır, ama uygulama bazlı yönlendirme Network Extension (Swift, Apple geliştirici hesabı) gerektiriyor. |
+| macOS | Kod yazıldı ama **hiç çalıştırılmadı**: Windows'ta, Mac olmadan yazıldı; yalnızca derlendiği ve metin üreten kısımlarının testleri biliniyor. Ayrıntı ve deneme sırası için [CLAUDE.md](CLAUDE.md). |
 
 ## Masaüstü uygulaması (Linux)
 
@@ -26,6 +26,22 @@ sudo ./alonevpn service install   # systemd servisi; bir kez
 Windows'tan farkı: Linux'ta bir program, tünelin içinde **başlatılırsa** VPN'i kullanır. Uygulamalar sekmesinde yüklü masaüstü uygulamaları listelenir; listeye eklediğin programı "Tünelde başlat" ile açarsın. Program zaten açıksa (ör. Discord tek kopya çalışır) önce kapatılmalıdır. Komut satırından aynısı: `alonevpn ctl launch discord`.
 
 Program seni çağıran kullanıcı olarak, masaüstü oturumunun ortam değişkenleriyle çalışır; servis ortamı root yetkili hiçbir sürece vermez. Kayıtlı parolalar yalnızca root'un okuyabildiği `/var/lib/alonevpn` altında durur (Linux'ta sistem servisleri için DPAPI benzeri bir şifreli depo yok).
+
+## macOS (denenmedi)
+
+Gerekenler: Homebrew ile `openvpn` (`brew install openvpn`).
+
+```sh
+dotnet publish src/AloneVpn -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -o artifacts/app-osx-arm64
+dotnet publish src/AloneVpn.App -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -o artifacts/app-osx-arm64
+
+sudo ./alonevpn service install   # launchd servisi
+./AloneVpnApp
+```
+
+Tasarım: macOS'ta ne Linux'taki ağ alanları ne de Windows'taki gibi hazır bir yönlendirici var. Program, Linux'taki gibi uygulamadan "Tünelde başlat" ile açılır; servis onu özel bir grupla (`alonevpn-tunnel`) çalıştırır ve macOS'un kendi güvenlik duvarı `pf`, o grubun trafiğini tünele yönlendirir. Proxy ayarı olan programlar için `127.0.0.1:1080`'de SOCKS5 proxy de açılır.
+
+`pf`'in bu yönlendirmeyi yerel programlar için gerçekten uygulayıp uygulamadığı bilinmiyor; uygulamıyorsa geriye proxy modu ya da ücretli Apple geliştirici hesabı gerektiren Network Extension kalır.
 
 ## Linux'ta kullanım (komut satırı, servissiz)
 

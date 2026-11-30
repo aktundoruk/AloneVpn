@@ -20,7 +20,8 @@ internal static partial class OpenVpnBinary
         if (OperatingSystem.IsWindows())
             dirs.Add(@"C:\Program Files\OpenVPN\bin");
         else
-            dirs.AddRange(["/usr/sbin", "/usr/local/sbin", "/sbin"]);
+            // The last two are where Homebrew puts it on macOS (Apple Silicon, Intel); a service has no user PATH.
+            dirs.AddRange(["/usr/sbin", "/usr/local/sbin", "/sbin", "/opt/homebrew/sbin", "/opt/homebrew/bin"]);
 
         foreach (var dir in dirs)
         {

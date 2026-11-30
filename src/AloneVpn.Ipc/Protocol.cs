@@ -17,8 +17,9 @@ public static class Protocol
     public static string PipeName =>
         Environment.GetEnvironmentVariable("ALONEVPN_PIPE") is { Length: > 0 } name ? name : DefaultPipeName;
 
-    /// <summary>Unix domain socket the service listens on (Linux, macOS).</summary>
-    public const string DefaultSocketPath = "/run/alonevpn/control.sock";
+    /// <summary>Unix domain socket the service listens on (Linux; macOS has no /run).</summary>
+    public static string DefaultSocketPath =>
+        OperatingSystem.IsMacOS() ? "/var/run/alonevpn/control.sock" : "/run/alonevpn/control.sock";
 
     /// <summary>The socket in use; ALONEVPN_SOCKET points tests at a service of their own.</summary>
     public static string SocketPath =>

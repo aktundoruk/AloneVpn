@@ -8,7 +8,7 @@ The people who use this are VPN consumers, not network administrators. Ask for w
 
 - `src/AloneVpn` — one executable, `alonevpn`: the privileged background service, the command line, and OpenVPN's hook.
   - `Service/` — platform-independent engine: `TunnelEngine` drives OpenVPN over its management interface; `ITunnelPlatform` is the per-OS part; `ProfileSanitizer` is the allowlist every profile passes before use; control servers (named pipe / Unix socket).
-  - `Windows/`, `Linux/` — the platform parts, plus the older foreground commands (`up`, `run`, `down`).
+  - `Windows/`, `Linux/`, `Mac/` — the platform parts, plus (Windows, Linux) the older foreground commands (`up`, `run`, `down`).
   - `Socks/` — SOCKS5 server whose outgoing sockets are bound to the tunnel address.
 - `src/AloneVpn.Ipc` — what the service and its clients share: protocol, client, profile builder, Access Server download, desktop-entry parsing.
 - `src/AloneVpn.App` — the desktop app (`AloneVpnApp`). It holds no VPN logic; it polls the service once a second.
@@ -20,7 +20,7 @@ The people who use this are VPN consumers, not network administrators. Ask for w
 |---|---|---|
 | Windows | OpenVPN with `--route-nopull` plus one high-metric default route; SOCKS5 proxy bound to the tunnel address; ProxiFyre (Windows Packet Filter driver) redirects the listed programs into the proxy | works against a real server |
 | Linux | tunnel device moved into a network namespace by the `--up` hook; a program is in the tunnel when started inside it (`apps.launch`) | passes the WSL tests; never run against a real OpenVPN or a real desktop |
-| macOS | nothing yet, see below | |
+| macOS | `utun` device with `--route-nopull`; programs started under a dedicated group whose traffic `pf` routes to the device; SOCKS5 proxy tied to the device | written blind on Windows: compiles, has never run on a Mac |
 
 ## Build and test
 
@@ -46,21 +46,47 @@ tests/integration/run.sh <alonevpn>               # the foreground CLI
 - WinDivert is deliberately not used: Windows Defender deletes its release archive.
 - Avalonia 12 loads `libICE`/`libSM` unconditionally on X11 (`EnableSessionManagement` does not prevent it).
 - In the integration scripts, a command that is expected to fail must not sit in a pipeline under `set -o pipefail`; capture its output with `|| true` first.
+- Scripts that Linux runs must keep Unix line endings; `.gitattributes` pins `*.sh` and `*.py`. A script checked out with CRLF on Windows fails in WSL with a misleading error (the stand-in OpenVPN once "had no version").
 - Never commit a real server address, home IP or user name; tests use documentation ranges (203.0.113.0/24, 10.x).
 
 ## What needs the person at the keyboard
 
 Anything requiring administrator rights (installing or updating the service, drivers) and anything requiring the VPN password. Real connection tests therefore go through the app with the user present.
 
-## macOS: where it stands and what to try, in order
+## macOS: written but never run
 
-Nothing is implemented. `alonevpn` and `AloneVpnApp` compile for `osx-arm64`, but `ServiceRuntime.Start` and `ServiceCommand` refuse to run there, and there is no `ITunnelPlatform` for macOS. Binaries published on another system are unsigned; on Apple Silicon they must at least be ad-hoc signed on the Mac (`codesign -s - -f <file>`) before they will start.
+All of `src/AloneVpn/Mac`, the macOS branches in `ServiceCommand` / `ServiceRuntime` / `UnixControlServer`, `MacApps` and the macOS branch of the app's service installer were written on Windows without a Mac. They compile for `osx-arm64` and `osx-x64` and the pure parts are unit-tested (`MacTests`). Nothing else is known to work. Treat every system command in `MacNetwork` as a guess to be checked, and expect the first run to fail somewhere.
 
-macOS has neither network namespaces nor a ready-made redirector, so the open question is the per-program part. Find out by experiment, cheapest first:
+Binaries published on another system are unsigned. On Apple Silicon they must at least be ad-hoc signed on the Mac before they start, and files copied from elsewhere may carry a quarantine flag:
 
-1. **Tunnel beside the normal connection.** OpenVPN from Homebrew, `--route-nopull`, a `utun` device. Check whether a socket bound to the tunnel address really leaves through the tunnel. It is expected not to on macOS (routing does not follow the source address); the `IP_BOUND_IF` socket option probably has to be set as well. `SocksServer` currently only binds the address.
-2. **pf routing by group.** Run the program under a dedicated group and route that group's traffic to the tunnel with `pf` (`pass out route-to (utunN <gateway>) ... group <name>` plus NAT to the tunnel address). This would cover UDP (Discord voice) with no Apple developer account. Whether macOS's pf honours `group`/`route-to` for locally generated traffic, and whether NAT applies after `route-to`, is unknown. This is the experiment that decides the design.
-3. **Proxy mode as the fallback.** Same as Windows without a redirector: the SOCKS5 proxy only. Programs with a proxy setting work; Discord's text works when started with `--proxy-server`, its voice does not.
-4. **Network Extension** (`NETransparentProxyProvider`, Swift, Xcode). The proper way, and the only one Apple supports for per-program routing. Needs a paid Apple Developer account and notarization. Only if 2 fails and the user decides it is worth it.
+```sh
+xattr -dr com.apple.quarantine artifacts/app-osx-arm64
+codesign -s - -f artifacts/app-osx-arm64/alonevpn artifacts/app-osx-arm64/AloneVpnApp artifacts/app-osx-arm64/*.dylib
+```
 
-Other macOS pieces to write once the mechanism is known: a `launchd` daemon instead of systemd; the control socket's peer identity via `LOCAL_PEERCRED`/`getpeereid` (`SO_PEERCRED` is Linux only); where the store lives and how the password is protected (Keychain, or root-only files as on Linux); an `.app` bundle for the desktop app.
+Building on the Mac itself (`dotnet publish -r osx-arm64 ...`, as in README) avoids both.
+
+### The design
+
+macOS has neither network namespaces nor a ready-made redirector. The design uses what the system has:
+
+- OpenVPN (Homebrew) opens a `utun` device with `--route-nopull`; no hook.
+- A program is in the tunnel when it runs with the group `alonevpn-tunnel`. The service loads `pf` rules into the anchor `com.apple/alonevpn` that route that group's TCP/UDP to the device, translate its source address to the tunnel's, and refuse its IPv6.
+- Programs are started from the app, as on Linux (`LaunchesApps`). The service runs `launchctl asuser <uid> alonevpn drop-exec`; that helper, still root, sets the groups, group and user itself and then `execve`s the program with the user's environment. (No `setpriv` on macOS; default sudoers does not let root pick a group.)
+- A SOCKS5 proxy on 127.0.0.1:1080 with `IP_BOUND_IF` on its outgoing sockets, plus a default route scoped to the device, for programs that have a proxy setting.
+
+### What to check, in order
+
+Each step tells whether the next is worth trying. Do them by hand with `sudo` before trusting the code.
+
+1. **Does the service start and answer?** `sudo ./alonevpn service run`, then `./alonevpn ctl status` as a normal user. Exercises the Unix socket and `LOCAL_PEERCRED` (`ParseXucred` assumes the documented `struct xucred` layout).
+2. **Does the tunnel come up beside the normal connection?** Connect through `ctl` or the app. `ifconfig` should show a `utun` with the tunnel address and `netstat -rn` no new default route. `MacNetwork.InterfaceWithAddress` must find the device.
+3. **Does the proxy leave through the tunnel?** `curl --socks5 127.0.0.1:1080 https://api.ipify.org` should print the VPN's address. If not: the scoped route (`route -n add -ifscope utunN -net 0.0.0.0/0 -interface utunN`) or `IP_BOUND_IF` (option 25 at level `IPPROTO_IP`, 4-byte interface index) is wrong.
+4. **Does pf route a group?** This decides the design. By hand: `sudo pfctl -a com.apple/alonevpn -sr` and `-sn` after connecting should list the rules; then run something under the group and compare addresses. If `group` or `route-to` is not honoured for locally generated traffic, or NAT is not applied after `route-to`, try `user` instead of `group`, a gateway form `route-to (utunN <gateway>)`, or `rdr`/`divert`. If nothing works, fall back to proxy mode and say so to the user.
+5. **Does launching work?** `./alonevpn ctl launch /usr/bin/id` cannot show output (nothing is redirected); use a command that writes to a file. Check uid, gid (`alonevpn-tunnel`), that a GUI program gets a window (the reason for `launchctl asuser`), and that `.NET`'s `execve` leaves the program healthy.
+6. **Does the daemon install?** `sudo ./alonevpn service install` writes `/Library/LaunchDaemons/com.alonevpn.service.plist` and bootstraps it; log in `/var/log/alonevpn.log`. From the app the same runs through `osascript ... with administrator privileges`.
+7. **The app.** It runs as a bare executable from a terminal. An `.app` bundle, icon and signing are still to do.
+
+If step 4 cannot be made to work, the remaining way to get Discord's voice into the tunnel is a Network Extension (`NETransparentProxyProvider`, Swift, Xcode), which needs a paid Apple Developer account and notarization. That is the user's decision, not a default.
+
+Known gaps: DNS of tunnelled programs goes through the system resolver, outside the tunnel (as on Windows by default); passwords are protected only by the root-only data directory `/var/db/alonevpn` (Keychain would be the proper place); nothing here has an integration test.

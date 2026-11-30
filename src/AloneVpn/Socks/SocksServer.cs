@@ -13,11 +13,16 @@ namespace AloneVpn.Socks;
 /// the address does not exist and connections fail instead of leaking.
 /// </param>
 /// <param name="DnsServers">Servers asked, through the tunnel, when a client sends a host name.</param>
+/// <param name="ConfigureOutbound">
+/// Applied to every outgoing socket before it is bound. Needed where binding
+/// the address alone does not decide the route (macOS: IP_BOUND_IF).
+/// </param>
 internal sealed record SocksOptions(
     IPEndPoint Listen,
     IPAddress OutboundAddress,
     IReadOnlyList<IPEndPoint> DnsServers,
-    Action<string>? Log = null);
+    Action<string>? Log = null,
+    Action<Socket>? ConfigureOutbound = null);
 
 /// <summary>
 /// A SOCKS5 server (RFC 1928) supporting CONNECT and UDP ASSOCIATE.
@@ -53,7 +58,7 @@ internal sealed class SocksServer : IDisposable
             throw new ArgumentException("the SOCKS listener must be on a loopback address", nameof(options));
 
         _options = options;
-        _resolver = new TunnelDnsResolver(options.OutboundAddress, options.DnsServers);
+        _resolver = new TunnelDnsResolver(options.OutboundAddress, options.DnsServers, options.ConfigureOutbound);
         _listener = new Socket(options.Listen.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
     }
 
@@ -200,6 +205,7 @@ internal sealed class SocksServer : IDisposable
         try
         {
             remote.NoDelay = true;
+            _options.ConfigureOutbound?.Invoke(remote);
             remote.Bind(new IPEndPoint(_options.OutboundAddress, 0));
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
             timeout.CancelAfter(ConnectTimeout);
@@ -285,6 +291,7 @@ internal sealed class SocksServer : IDisposable
             IgnoreIcmpResets(clientSide);
             IgnoreIcmpResets(tunnelSide);
             clientSide.Bind(new IPEndPoint(_options.Listen.Address, 0));
+            _options.ConfigureOutbound?.Invoke(tunnelSide);
             tunnelSide.Bind(new IPEndPoint(_options.OutboundAddress, 0));
         }
         catch (SocketException e)

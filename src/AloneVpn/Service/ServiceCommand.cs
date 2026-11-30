@@ -54,7 +54,19 @@ internal sealed class ServiceRuntime : IDisposable
             return new ServiceRuntime(engine, server);
         }
 
-        throw new UserError("the background service is not available on this operating system yet");
+        if (OperatingSystem.IsMacOS())
+        {
+            // Stored passwords rely on the root-only data directory, as on Linux.
+            var store = new ServiceStore(data, new FilePermissionProtector());
+            var platform = new Mac.MacTunnelPlatform(log, new WindowsConfig().SocksPort, runDirectory);
+            var engine = new TunnelEngine(store, log, platform, runDirectory);
+            var server = new UnixControlServer(new ControlDispatcher(engine, store, log), log, Protocol.SocketPath);
+            server.Start();
+            log.Add("AloneVpn servisi başladı");
+            return new ServiceRuntime(engine, server);
+        }
+
+        throw new UserError("the background service is not available on this operating system");
     }
 
     public void Dispose()
@@ -97,12 +109,131 @@ internal static class ServiceCommand
                     return LinuxHost.Uninstall();
             }
         }
+        else if (OperatingSystem.IsMacOS())
+        {
+            switch (command)
+            {
+                case "run":
+                    return MacHost.Run();
+                case "install":
+                    return MacHost.Install();
+                case "uninstall":
+                    return MacHost.Uninstall();
+            }
+        }
         else
         {
-            throw new UserError("the background service is not available on this operating system yet");
+            throw new UserError("the background service is not available on this operating system");
         }
 
         throw new UserError("usage: alonevpn service run|install|uninstall");
+    }
+
+    // ---- macOS: a launchd daemon (NOT YET RUN ON A MAC) --------------------
+
+    [SupportedOSPlatform("macos")]
+    private static class MacHost
+    {
+        private const string Label = "com.alonevpn.service";
+        private const string PlistPath = "/Library/LaunchDaemons/" + Label + ".plist";
+        private const string InstallDirectory = "/usr/local/lib/alonevpn";
+        private const string LogPath = "/var/log/alonevpn.log";
+
+        private static string DataDirectory =>
+            Environment.GetEnvironmentVariable("ALONEVPN_DATA_DIR") is { Length: > 0 } path ? path : "/var/db/alonevpn";
+
+        private static string InstalledProgram => Path.Combine(InstallDirectory, "alonevpn");
+
+        private static string Plist =>
+            $"""
+             <?xml version="1.0" encoding="UTF-8"?>
+             <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+             <plist version="1.0">
+             <dict>
+                 <key>Label</key>
+                 <string>{Label}</string>
+                 <key>ProgramArguments</key>
+                 <array>
+                     <string>{InstalledProgram}</string>
+                     <string>service</string>
+                     <string>run</string>
+                 </array>
+                 <key>RunAtLoad</key>
+                 <true/>
+                 <key>KeepAlive</key>
+                 <true/>
+                 <key>StandardOutPath</key>
+                 <string>{LogPath}</string>
+                 <key>StandardErrorPath</key>
+                 <string>{LogPath}</string>
+             </dict>
+             </plist>
+
+             """;
+
+        public static int Run()
+        {
+            RequireRoot();
+            Directory.CreateDirectory(DataDirectory);
+            // Profiles hold private keys and the store holds passwords: root only.
+            File.SetUnixFileMode(DataDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            using var runtime = ServiceRuntime.Start(DataDirectory);
+            Console.WriteLine("alonevpn: service running");
+            WaitForStopSignal();
+            Console.WriteLine("alonevpn: stopping");
+            return 0;
+        }
+
+        /// <summary>
+        /// Copies this program to /usr/local/lib, registers a launchd daemon
+        /// and starts it. Running it again updates an existing install.
+        /// </summary>
+        public static int Install()
+        {
+            RequireRoot();
+            var source = Environment.ProcessPath ?? throw new UserError("cannot determine the path of this program");
+
+            Sys.Capture(["launchctl", "bootout", $"system/{Label}"]); // an existing install
+            Directory.CreateDirectory(InstallDirectory);
+            if (Path.GetFullPath(source) != InstalledProgram)
+                File.Copy(source, InstalledProgram, overwrite: true);
+            File.SetUnixFileMode(InstalledProgram,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+
+            Mac.MacNetwork.EnsureTunnelGroup();
+
+            File.WriteAllText(PlistPath, Plist);
+            // launchd refuses a daemon description that others could have written.
+            File.SetUnixFileMode(PlistPath,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            Sys.Check(["launchctl", "bootstrap", "system", PlistPath]);
+            Console.WriteLine($"alonevpn: service installed and running ({InstalledProgram})");
+            return 0;
+        }
+
+        public static int Uninstall()
+        {
+            RequireRoot();
+            if (!File.Exists(PlistPath))
+            {
+                Console.WriteLine("alonevpn: service is not installed");
+                return 0;
+            }
+
+            Sys.Capture(["launchctl", "bootout", $"system/{Label}"]);
+            File.Delete(PlistPath);
+            Console.WriteLine("alonevpn: service removed (profiles and settings were kept)");
+            return 0;
+        }
+
+        private static void RequireRoot()
+        {
+            if (!Environment.IsPrivilegedProcess)
+                throw new UserError("this command needs root (use sudo)");
+        }
     }
 
     /// <summary>Blocks until Ctrl+C or a termination request, then lets the caller clean up.</summary>
