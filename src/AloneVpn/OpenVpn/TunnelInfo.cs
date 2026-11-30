@@ -2,7 +2,7 @@ using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using AloneVpn.Net;
 
-namespace AloneVpn.Linux;
+namespace AloneVpn.OpenVpn;
 
 /// <summary>What OpenVPN tells its --up script about the tunnel, validated.</summary>
 internal sealed partial record TunnelInfo(
@@ -20,11 +20,18 @@ internal sealed partial record TunnelInfo(
 
     /// <param name="env">Environment OpenVPN passes to the hook.</param>
     /// <param name="dnsOverride">Servers from the config; when non-empty they replace pushed ones.</param>
+    /// <param name="linuxDeviceName">
+    /// Require a Linux interface name. On Windows the device is an adapter's
+    /// display name, which may contain spaces and is never passed to a command.
+    /// </param>
     public static TunnelInfo FromEnvironment(
-        IReadOnlyDictionary<string, string> env, IReadOnlyList<string> dnsOverride)
+        IReadOnlyDictionary<string, string> env, IReadOnlyList<string> dnsOverride, bool linuxDeviceName = true)
     {
-        var device = env.GetValueOrDefault("dev");
-        if (string.IsNullOrEmpty(device) || !DeviceRegex().IsMatch(device))
+        var device = env.GetValueOrDefault("dev") ?? "";
+        var deviceOk = linuxDeviceName
+            ? DeviceRegex().IsMatch(device)
+            : device.Length is > 0 and <= 255 && !device.Any(char.IsControl);
+        if (!deviceOk)
             throw new UserError($"hook: missing or invalid tunnel device name '{device}'");
 
         var mtu = int.TryParse(env.GetValueOrDefault("tun_mtu"), out var m) && m is >= 576 and <= 65535

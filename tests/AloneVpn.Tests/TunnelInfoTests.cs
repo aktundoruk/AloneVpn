@@ -1,4 +1,4 @@
-using AloneVpn.Linux;
+using AloneVpn.OpenVpn;
 using AloneVpn.Net;
 
 namespace AloneVpn.Tests;

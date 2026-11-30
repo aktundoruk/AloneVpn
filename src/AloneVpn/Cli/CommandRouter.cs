@@ -1,13 +1,11 @@
 using AloneVpn.Config;
 using AloneVpn.Linux;
+using AloneVpn.Windows;
 
 namespace AloneVpn.Cli;
 
 internal static class CommandRouter
 {
-    private const string WindowsPending =
-        "the Windows backend is not implemented yet (see the roadmap in README.md)";
-
     public static int Run(string[] args)
     {
         if (args.Length == 0)
@@ -27,33 +25,51 @@ internal static class CommandRouter
                     var config = LoadConfig(parsed);
                     if (parsed.Options.TryGetValue("profile", out var profile))
                         config.Profile = profile;
-                    RequireLinux();
-                    return LinuxUp.Run(config);
+                    if (OperatingSystem.IsLinux())
+                        return LinuxUp.Run(config);
+                    if (OperatingSystem.IsWindows())
+                        return WindowsUp.Run(config);
+                    throw Unsupported();
                 }
                 case "run":
                 {
                     var parsed = ParsedArgs.Parse(rest, "config");
                     var config = LoadConfig(parsed);
-                    RequireLinux();
-                    return LinuxRun.Run(config, parsed.Positional);
+                    if (OperatingSystem.IsLinux())
+                        return LinuxRun.Run(config, parsed.Positional);
+                    if (OperatingSystem.IsWindows())
+                        throw new UserError(
+                            "'run' is Linux-only. On Windows list the programs in the config " +
+                            "(\"windows.apps\") or point a program at the SOCKS5 proxy");
+                    throw Unsupported();
                 }
                 case "status":
                 {
                     var config = LoadConfig(ParsedArgs.Parse(rest, "config"));
-                    RequireLinux();
-                    return LinuxState.PrintStatus(config);
+                    if (OperatingSystem.IsLinux())
+                        return LinuxState.PrintStatus(config);
+                    if (OperatingSystem.IsWindows())
+                        return WindowsState.PrintStatus(config.Windows);
+                    throw Unsupported();
                 }
                 case "down":
                 {
                     var config = LoadConfig(ParsedArgs.Parse(rest, "config"));
-                    RequireLinux();
-                    return LinuxState.Down(config);
+                    if (OperatingSystem.IsLinux())
+                        return LinuxState.Down(config);
+                    if (OperatingSystem.IsWindows())
+                        return WindowsState.Down();
+                    throw Unsupported();
                 }
                 case "hook-up":
-                    RequireLinux();
-                    return NamespaceHook.Up(rest);
+                    if (OperatingSystem.IsLinux())
+                        return NamespaceHook.Up(rest);
+                    if (OperatingSystem.IsWindows())
+                        return WindowsHook.Up(rest);
+                    throw Unsupported();
                 case "hook-down":
-                    return 0;
+                    // On Windows the state file is what tells `up` that the tunnel is gone.
+                    return OperatingSystem.IsWindows() ? WindowsHook.Down(rest) : 0;
                 case "version" or "--version":
                     Console.WriteLine($"alonevpn {typeof(CommandRouter).Assembly.GetName().Version?.ToString(3)}");
                     return 0;
@@ -74,11 +90,7 @@ internal static class CommandRouter
     private static AppConfig LoadConfig(ParsedArgs parsed) =>
         AppConfig.Load(parsed.Options.GetValueOrDefault("config"));
 
-    private static void RequireLinux()
-    {
-        if (!OperatingSystem.IsLinux())
-            throw new UserError(WindowsPending);
-    }
+    private static UserError Unsupported() => new("this operating system is not supported");
 
     private static void PrintUsage()
     {
@@ -88,9 +100,9 @@ internal static class CommandRouter
 
             Usage:
               alonevpn up [--profile <file.ovpn>] [--config <config.json>]
-                  Connect and keep the tunnel open (foreground, needs root).
+                  Connect and keep the tunnel open (foreground, needs root/administrator).
               alonevpn run [--config <config.json>] [--] <command> [args...]
-                  Start a program whose traffic goes only through the tunnel.
+                  Linux: start a program whose traffic goes only through the tunnel.
               alonevpn status [--config <config.json>]
               alonevpn down [--config <config.json>]
               alonevpn version

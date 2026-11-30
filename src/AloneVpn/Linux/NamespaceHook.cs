@@ -1,6 +1,6 @@
-using System.Collections;
 using AloneVpn.Cli;
 using AloneVpn.Config;
+using AloneVpn.OpenVpn;
 
 namespace AloneVpn.Linux;
 
@@ -25,7 +25,7 @@ internal static class NamespaceHook
 
         var ns = linux.Namespace;
         var paths = new LinuxPaths(ns);
-        var tunnel = TunnelInfo.FromEnvironment(ReadEnvironment(), linux.Dns);
+        var tunnel = TunnelInfo.FromEnvironment(HookEnvironment.Read(), linux.Dns);
 
         // After a reconnect the device is already inside the namespace.
         var inRootNamespace = Sys.Succeeds(["ip", "link", "show", "dev", tunnel.Device]);
@@ -42,14 +42,5 @@ internal static class NamespaceHook
         Console.WriteLine(
             $"alonevpn: tunnel ready in namespace '{ns}' ({tunnel.Local4}, dns {string.Join(", ", tunnel.Dns)})");
         return 0;
-    }
-
-    private static Dictionary<string, string> ReadEnvironment()
-    {
-        var env = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
-            if (entry is { Key: string key, Value: string value })
-                env[key] = value;
-        return env;
     }
 }

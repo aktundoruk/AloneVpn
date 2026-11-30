@@ -1,4 +1,5 @@
 using AloneVpn.Config;
+using AloneVpn.OpenVpn;
 
 namespace AloneVpn.Linux;
 

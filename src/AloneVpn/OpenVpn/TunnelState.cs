@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace AloneVpn.Linux;
+namespace AloneVpn.OpenVpn;
 
 /// <summary>Written by the hook when the tunnel is up; read by `alonevpn status`.</summary>
 internal sealed record TunnelState(

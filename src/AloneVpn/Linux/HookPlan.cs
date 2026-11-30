@@ -1,3 +1,5 @@
+using AloneVpn.OpenVpn;
+
 namespace AloneVpn.Linux;
 
 internal static class HookPlan

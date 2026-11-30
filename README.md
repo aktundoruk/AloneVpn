@@ -7,7 +7,7 @@ Yalnızca seçtiğin uygulamaların trafiğini tünele sokan OpenVPN istemcisi. 
 | Platform | Durum |
 |---|---|
 | Linux | Çalışıyor (network namespace). Sahte bir OpenVPN ile uçtan uca test edildi; gerçek bir sunucuya karşı henüz denenmedi. |
-| Windows | Henüz yazılmadı. Tasarım [yol haritasında](#yol-haritası). |
+| Windows | Yazıldı: tünel + yerel SOCKS5 proxy + ProxiFyre ile uygulama yönlendirme. Parçalar ayrı ayrı test edildi (SOCKS5 yerel testlerle); gerçek sunucu ve Discord ile uçtan uca henüz denenmedi. |
 
 ## Linux'ta kullanım
 
@@ -63,6 +63,53 @@ Namespace'te tünelden başka çıkış olmadığı için ayrı bir kill-switch 
 - Profilde `user`/`group` ile yetki düşürme varsa, yeniden bağlanmada kanca çalışamaz.
 - `run`, masaüstü oturum değişkenlerini korumak için `sudo -E` kullanır; sudoers ayarın buna izin vermelidir.
 
+## Windows'ta kullanım
+
+Gerekenler:
+
+- [OpenVPN topluluk sürümü](https://openvpn.net/community-downloads/): `openvpn.exe` ve TAP-Windows6 sürücüsü. (OpenVPN Connect yetmez; içinde `openvpn.exe` yok.)
+- Program seçmek için [Windows Packet Filter](https://github.com/wiresock/ndisapi/releases) sürücüsü ve [ProxiFyre](https://github.com/wiresock/proxifyre/releases). Bunlar olmadan yalnızca SOCKS5 proxy çalışır.
+
+`C:\ProgramData\AloneVpn\config.json`:
+
+```jsonc
+{
+  "profile": "C:\\yol\\sunucu.ovpn",
+  "authFile": null,                 // isteğe bağlı: 1. satır kullanıcı adı, 2. satır parola
+  "windows": {
+    "apps": ["Discord.exe"],        // trafiği tünelden geçecek programlar
+    "socksPort": 1080,
+    "dns": [],                      // boşsa 1.1.1.1, 1.0.0.1 (tünel üzerinden)
+    "dnsThroughTunnel": false       // true: makinenin tüm DNS sorguları tünelden gider
+  }
+}
+```
+
+Yönetici olarak açılmış bir terminalde:
+
+```powershell
+alonevpn up
+```
+
+`alonevpn status` durumu gösterir; kapatmak için o pencerede Ctrl+C ya da başka bir yönetici terminalinde `alonevpn down`.
+
+### Nasıl çalışır (Windows)
+
+Windows'ta bir programı tek bir ağ arayüzüne bağlamanın yerleşik yolu yok, bu yüzden üç parça birlikte çalışır:
+
+1. **OpenVPN** tüneli sistemin rotasına ve DNS'ine dokunmadan açar (`--route-nopull`). VPN bağdaştırıcısına yalnızca çok yüksek metrikli bir varsayılan rota eklenir: normal trafik onu hiç seçmez.
+2. **AloneVpn'in SOCKS5 proxy'si** `127.0.0.1:1080`'de dinler ve giden her bağlantıyı tünelin adresine bağlar. Tünel düşerse o adres yok olur ve bağlantılar normal hatta dönmek yerine başarısız olur.
+3. **ProxiFyre**, `windows.apps` içindeki programların TCP ve UDP paketlerini yakalayıp bu proxy'ye yönlendirir. AloneVpn ayar dosyasını kendisi yazar, `up` sırasında servisi başlatır, kapanırken durdurur.
+
+Proxy ayarı olan programlar (tarayıcı, Telegram vb.) ProxiFyre olmadan da doğrudan `socks5://127.0.0.1:1080` adresini kullanabilir.
+
+### Bilinen sınırlar (Windows)
+
+- Tünel yalnızca IPv4 taşır; seçili programların IPv6 trafiği engellenir (program IPv4'e döner).
+- DNS programa göre ayrılamaz: ya normal hattan gider (varsayılan) ya da `dnsThroughTunnel` ile tüm makine için tünelden.
+- Windows Packet Filter kişisel kullanım için ücretsizdir; ticari dağıtım ayrı lisans ister.
+- WinDivert bilinçli olarak kullanılmadı: Windows Defender paketi `Misleading:Win32/Malgent!AMTB` olarak silip engelliyor.
+
 ## Geliştirme
 
 .NET 10 SDK gerekir.
@@ -80,9 +127,5 @@ sudo tests/integration/run.sh "$PWD/artifacts/linux-x64/alonevpn"
 ## Yol haritası
 
 1. **Linux'ta gerçek sunucu testi** ve ilk sürüm.
-2. **Windows arka ucu.** Windows'ta uygulama bazlı yönlendirme yerleşik değil, bu yüzden:
-   - OpenVPN varsayılan rotayı değiştirmeden bağlanır.
-   - Bir Windows servisi [WinDivert](https://reqrypt.org/windivert.html) ile giden paketleri yakalar, paketin hangi `.exe`'ye ait olduğuna bakar.
-   - Listedeki uygulamaların (ör. `Discord.exe` ve alt süreçleri) paketleri VPN arayüzüne çevrilir, dönüş paketleri geri çevrilir. Discord ses kanalları UDP kullandığı için TCP ve UDP birlikte ele alınacak.
-   - DNS ve kill-switch ayrıca yazılacak.
+2. **Windows'ta gerçek sunucu ve Discord testi**, sonra kurulum betiği (üç bileşeni tek adımda kuran).
 3. **Arayüz.** Uygulama listesini düzenlemek ve bağlan/kes için küçük bir pencere.

@@ -15,13 +15,9 @@ internal static class LinuxUp
     {
         if (!Environment.IsPrivilegedProcess)
             throw new UserError("'up' needs root: sudo alonevpn up ...");
-        if (string.IsNullOrWhiteSpace(config.Profile))
-            throw new UserError("no profile: pass --profile <file.ovpn> or set \"profile\" in the config");
 
-        var profile = Path.GetFullPath(config.Profile);
-        if (!File.Exists(profile))
-            throw new UserError($"profile not found: {profile}");
-
+        var profile = config.ResolveProfile();
+        var authFile = config.ResolveAuthFile();
         var linux = config.Linux;
         linux.Validate();
         var ns = linux.Namespace;
@@ -60,7 +56,8 @@ internal static class LinuxUp
             var args = OpenVpnArgs.ForLinuxNamespace(
                 profile, linux.TunName, version,
                 upHook: OpenVpnArgs.HookCommandLine(self, "hook-up", [.. hookArgs]),
-                downHook: OpenVpnArgs.HookCommandLine(self, "hook-down"));
+                downHook: OpenVpnArgs.HookCommandLine(self, "hook-down"),
+                authFile);
 
             return RunOpenVpn(openvpn, args, workingDirectory: Path.GetDirectoryName(profile)!);
         }

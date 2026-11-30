@@ -9,7 +9,8 @@ internal static class OpenVpnArgs
     /// These come after --config so they win over the profile's own directives.
     /// </summary>
     public static List<string> ForLinuxNamespace(
-        string profilePath, string tunName, Version openVpnVersion, string upHook, string downHook)
+        string profilePath, string tunName, Version openVpnVersion, string upHook, string downHook,
+        string? authFile = null)
     {
         var args = new List<string>
         {
@@ -28,8 +29,43 @@ internal static class OpenVpnArgs
         // handled like a plain tun. The option only exists from 2.6 on.
         if (openVpnVersion >= new Version(2, 6))
             args.Add("--disable-dco");
+        AddAuthFile(args, authFile);
 
         return args;
+    }
+
+    /// <summary>
+    /// Arguments for Windows, where the tunnel must exist without taking over
+    /// the machine. --route-nopull drops everything the server pushes that
+    /// would change system routing or DNS. The one route we add ourselves is a
+    /// default route with a very high metric: normal traffic never picks it,
+    /// but traffic sent from the tunnel's own address can only leave through it.
+    /// </summary>
+    public static List<string> ForWindows(
+        string profilePath, string adapter, int routeMetric, string upHook, string downHook,
+        string? authFile = null)
+    {
+        var args = new List<string>
+        {
+            "--config", profilePath,
+            // Our own TAP adapter, never the DCO adapter of another OpenVPN install.
+            "--disable-dco",
+            "--dev-node", adapter,
+            "--route-nopull",
+            "--route", "0.0.0.0", "0.0.0.0", "vpn_gateway", routeMetric.ToString(),
+            "--script-security", "2",
+            "--up", upHook,
+            "--up-restart",
+            "--down", downHook,
+        };
+        AddAuthFile(args, authFile);
+        return args;
+    }
+
+    private static void AddAuthFile(List<string> args, string? authFile)
+    {
+        if (authFile is not null)
+            args.AddRange(["--auth-user-pass", authFile]);
     }
 
     /// <summary>
@@ -37,8 +73,23 @@ internal static class OpenVpnArgs
     /// it splits on spaces, with double quotes and backslash escapes.
     /// </summary>
     public static string HookCommandLine(IEnumerable<string> selfArgv, string verb, params string[] extra) =>
-        string.Join(' ', selfArgv.Append(verb).Concat(extra).Select(Quote));
+        HookCommandLine(selfArgv, verb, extra, OperatingSystem.IsWindows());
 
-    internal static string Quote(string value) =>
-        "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    internal static string HookCommandLine(
+        IEnumerable<string> selfArgv, string verb, IEnumerable<string> extra, bool windowsPaths)
+    {
+        // OpenVPN on Windows rejects a script path written with backslashes
+        // ("Options error: --up script fails", errno 123); forward slashes work,
+        // and Windows accepts them in every path we pass along.
+        var words = selfArgv.Append(verb).Concat(extra);
+        if (windowsPaths)
+            words = words.Select(word => word.Replace('\\', '/'));
+        return string.Join(' ', words.Select(HookWord));
+    }
+
+    private static string HookWord(string value)
+    {
+        var plain = value.Length > 0 && value.All(c => char.IsAsciiLetterOrDigit(c) || "_.,:/=+-".Contains(c));
+        return plain ? value : "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    }
 }

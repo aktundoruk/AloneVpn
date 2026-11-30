@@ -12,6 +12,12 @@ internal sealed class AppConfig
     /// <summary>Path to the openvpn binary; searched on PATH when empty.</summary>
     public string? OpenVpnPath { get; set; }
 
+    /// <summary>
+    /// Optional file with the username on the first line and the password on
+    /// the second. Without it OpenVPN asks on the terminal when the profile needs them.
+    /// </summary>
+    public string? AuthFile { get; set; }
+
     public LinuxConfig Linux { get; set; } = new();
     public WindowsConfig Windows { get; set; } = new();
 
@@ -54,7 +60,24 @@ internal sealed class AppConfig
         config.Linux ??= new LinuxConfig();
         config.Windows ??= new WindowsConfig();
         config.Linux.Validate();
+        config.Windows.Validate();
         return config;
+    }
+
+    public string ResolveProfile()
+    {
+        if (string.IsNullOrWhiteSpace(Profile))
+            throw new UserError("no profile: pass --profile <file.ovpn> or set \"profile\" in the config");
+        var path = Path.GetFullPath(Profile);
+        return File.Exists(path) ? path : throw new UserError($"profile not found: {path}");
+    }
+
+    public string? ResolveAuthFile()
+    {
+        if (string.IsNullOrWhiteSpace(AuthFile))
+            return null;
+        var path = Path.GetFullPath(AuthFile);
+        return File.Exists(path) ? path : throw new UserError($"auth file not found: {path}");
     }
 }
 
@@ -85,6 +108,49 @@ internal sealed partial class LinuxConfig
 
 internal sealed class WindowsConfig
 {
-    /// <summary>Executable names or paths whose traffic goes through the tunnel.</summary>
+    /// <summary>Name of the TAP adapter OpenVPN should use (see `openvpn --show-adapters`).</summary>
+    public string Adapter { get; set; } = "OpenVPN TAP-Windows6";
+
+    /// <summary>
+    /// Metric of the default route added on the VPN adapter. It must stay far
+    /// above the normal connection's metric so nothing uses the tunnel by accident.
+    /// </summary>
+    public int RouteMetric { get; set; } = 9000;
+
+    /// <summary>
+    /// Programs whose traffic goes through the tunnel, e.g. "Discord.exe".
+    /// A bare name matches that executable wherever it is installed; a value
+    /// containing a path separator matches any program whose path contains it.
+    /// </summary>
     public List<string> Apps { get; set; } = [];
+
+    /// <summary>Port of the local SOCKS5 proxy (127.0.0.1) that leads into the tunnel.</summary>
+    public int SocksPort { get; set; } = 1080;
+
+    /// <summary>DNS servers reached through the tunnel; 1.1.1.1 and 1.0.0.1 when empty.</summary>
+    public List<string> Dns { get; set; } = [];
+
+    /// <summary>
+    /// Send the whole machine's DNS lookups through the tunnel while it is up.
+    /// Windows resolves names in one shared service, so this cannot be limited
+    /// to the listed apps. Needed where the normal connection's DNS answers
+    /// for the tunnelled apps are filtered.
+    /// </summary>
+    public bool DnsThroughTunnel { get; set; }
+
+    public void Validate()
+    {
+        Apps ??= [];
+        Dns ??= [];
+        if (string.IsNullOrWhiteSpace(Adapter) || Adapter.Length > 255 || Adapter.Any(c => char.IsControl(c) || c == '"'))
+            throw new UserError($"invalid adapter name '{Adapter}'");
+        if (RouteMetric is < 100 or > 9999)
+            throw new UserError($"invalid routeMetric {RouteMetric} (100-9999)");
+        if (SocksPort is < 1 or > 65535)
+            throw new UserError($"invalid socksPort {SocksPort}");
+        // An empty name would mean "every program" to the redirector.
+        if (Apps.Any(a => string.IsNullOrWhiteSpace(a) || a.Any(char.IsControl)))
+            throw new UserError("\"windows.apps\" contains an empty or invalid entry");
+        Dns = Dns.Select(d => IpText.Normalize(d) ?? throw new UserError($"invalid DNS server '{d}'")).ToList();
+    }
 }
