@@ -97,6 +97,22 @@ Namespace'te tünelden başka çıkış olmadığı için ayrı bir kill-switch 
 - Profilde `user`/`group` ile yetki düşürme varsa, yeniden bağlanmada kanca çalışamaz.
 - `run`, masaüstü oturum değişkenlerini korumak için `sudo -E` kullanır; sudoers ayarın buna izin vermelidir.
 
+## Windows'a kurulum
+
+`AloneVpn-Setup-<sürüm>.exe` dosyasını çalıştırmak yeterli. Kurulum:
+
+- AloneVpn'i `C:\Program Files\AloneVpn` altına kurar, servisi başlatır, Başlat menüsüne kısayol ekler.
+- Bilgisayarda eksik olan bileşenleri yayıncılarından indirip kurar: OpenVPN (yalnızca tünel motoru ve TAP sürücüsü), Windows Packet Filter sürücüsü, ProxiFyre ve gerekiyorsa Microsoft Visual C++ çalışma zamanı. Kurulu olanlara dokunmaz. İndirilen her dosya betikte sabitlenmiş SHA-256 özetiyle (Microsoft çalışma zamanı imzasıyla) doğrulanır.
+- Yeniden çalıştırıldığında mevcut kurulumu günceller; profiller ve ayarlar korunur.
+
+Dosya imzalı olmadığı için Windows ilk açılışta "Windows kişisel bilgisayarınızı korudu" uyarısı gösterir; "Ek bilgi → Yine de çalıştır" ile devam edilir. Kaldırma, Windows'un "Uygulamalar" listesinden yapılır; profiller ve ortak bileşenler (OpenVPN vb.) yerinde kalır.
+
+Setup dosyasını üretmek için (Inno Setup 6 gerekir: `winget install JRSoftware.InnoSetup`):
+
+```powershell
+scripts\build-setup.ps1              # artifacts\setup\AloneVpn-Setup-<sürüm>.exe
+```
+
 ## Masaüstü uygulaması (Windows)
 
 İki program birlikte çalışır:

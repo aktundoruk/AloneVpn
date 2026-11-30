@@ -27,6 +27,7 @@ The people who use this are VPN consumers, not network administrators. Ask for w
 ```sh
 dotnet test tests/AloneVpn.Tests/AloneVpn.Tests.csproj
 scripts/publish-windows.ps1                       # artifacts/app-win-x64
+scripts/build-setup.ps1                           # artifacts/setup/AloneVpn-Setup-<version>.exe (needs Inno Setup 6)
 # Linux, as root, against artifacts/app-linux-x64/alonevpn:
 tests/integration/run-service.sh <alonevpn>       # service, namespace, launching as a user
 tests/integration/run-install.sh <alonevpn>       # systemd install/uninstall (real paths)
