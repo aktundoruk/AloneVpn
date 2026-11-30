@@ -1,14 +1,10 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
-using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
-using AloneVpn.Config;
 using AloneVpn.Ipc;
 using AloneVpn.OpenVpn;
-using AloneVpn.Socks;
-using AloneVpn.Windows;
 
 namespace AloneVpn.Service;
 
@@ -21,15 +17,18 @@ internal interface ITunnelController
 
     /// <summary>The list of tunnelled programs changed; apply it if a tunnel is up.</summary>
     void AppsChanged();
+
+    /// <summary>Starts a program inside the tunnel (systems where programs are launched into it).</summary>
+    void Launch(CallerIdentity? caller, LaunchRequest request);
 }
 
 /// <summary>
-/// Runs one tunnel at a time on Windows: OpenVPN (driven through its
-/// management interface), the SOCKS5 proxy bound to the tunnel address, and
-/// the ProxiFyre redirector for the chosen programs.
+/// Runs one tunnel at a time. OpenVPN is driven through its management
+/// interface: it starts paused, reports state changes there and asks there
+/// for credentials. What is specific to the operating system lives in
+/// <see cref="ITunnelPlatform"/>.
 /// </summary>
-[SupportedOSPlatform("windows")]
-internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, WindowsConfig settings, string runDirectory)
+internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, ITunnelPlatform platform, string runDirectory)
     : ITunnelController, IDisposable
 {
     private sealed class Session(ProfileDto profile)
@@ -37,7 +36,6 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, Wi
         public ProfileDto Profile { get; } = profile;
         public Process? OpenVpn;
         public ManagementClient? Management;
-        public SocksServer? Socks;
         public Task Completion = Task.CompletedTask;
         public volatile bool StopRequested;
         public string? Error;
@@ -47,13 +45,11 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, Wi
         typeof(TunnelEngine).Assembly.GetName().Version?.ToString(3) ?? "0";
 
     private readonly Lock _gate = new();
-    private readonly Lock _redirectorGate = new();
     private TunnelPhase _phase = TunnelPhase.Disconnected;
     private Session? _session;
     private string? _tunnelAddress;
     private DateTimeOffset? _since;
     private string? _lastError;
-    private bool _redirecting;
 
     public StatusDto Status()
     {
@@ -61,33 +57,29 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, Wi
         {
             return new StatusDto(
                 _phase, _session?.Profile.Id, _session?.Profile.Name, _tunnelAddress, _since, _lastError,
-                settings.SocksPort,
+                platform.SocksPort,
                 EngineInstalled: FindOpenVpn() is not null,
-                RedirectorInstalled: ProxiFyreService.InstallDirectory() is not null,
-                RedirectorActive: _redirecting,
-                Version);
+                platform.RedirectorInstalled,
+                platform.RedirectorActive,
+                Version,
+                platform.LaunchesApps);
         }
     }
 
     public void Connect(string profileId)
     {
-        Session session;
-        SanitizedProfile config;
-        string? username, password;
-        string openvpn;
-
         lock (_gate)
         {
             if (_phase != TunnelPhase.Disconnected)
                 throw new UserError("Zaten bağlı ya da bağlanıyor.");
 
-            (var profile, config, username, password) = store.Open(profileId);
+            var (profile, config, username, password) = store.Open(profileId);
             if (config.NeedsCredentials && (username is null || password is null))
                 throw new UserError("Bu profil için kullanıcı adı ve parola gerekli.");
-            openvpn = FindOpenVpn() ?? throw new UserError("OpenVPN bulunamadı. OpenVPN topluluk sürümünü kurun.");
-            EnsurePortIsFree(settings.SocksPort);
+            var openvpn = FindOpenVpn() ?? throw new UserError("OpenVPN bulunamadı. Önce OpenVPN'i kurun.");
+            platform.CheckReady();
 
-            session = new Session(profile);
+            var session = new Session(profile);
             _session = session;
             _phase = TunnelPhase.Connecting;
             _lastError = null;
@@ -120,14 +112,24 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, Wi
 
     public void AppsChanged()
     {
-        bool connected;
-        lock (_gate)
-            connected = _phase is TunnelPhase.Connected or TunnelPhase.Reconnecting;
-        if (connected)
-            Task.Run(ApplyRedirector);
+        if (IsTunnelUp())
+            Task.Run(platform.AppsChanged);
+    }
+
+    public void Launch(CallerIdentity? caller, LaunchRequest request)
+    {
+        if (!IsTunnelUp())
+            throw new UserError("Önce bağlanın; tünel açık değilken program başlatılamaz.");
+        platform.Launch(caller, request);
     }
 
     public void Dispose() => Disconnect();
+
+    private bool IsTunnelUp()
+    {
+        lock (_gate)
+            return _phase is TunnelPhase.Connected or TunnelPhase.Reconnecting;
+    }
 
     private async Task RunAsync(
         Session session, string openvpn, SanitizedProfile config, string? username, string? password)
@@ -143,6 +145,7 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, Wi
             File.WriteAllText(secretPath, secret);
             var port = FreeLoopbackPort();
 
+            platform.BeforeStart();
             var psi = new ProcessStartInfo(openvpn)
             {
                 UseShellExecute = false,
@@ -151,8 +154,7 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, Wi
                 RedirectStandardError = true,
                 WorkingDirectory = runDirectory,
             };
-            foreach (var arg in OpenVpnArgs.ForWindowsService(
-                         configPath, settings.Adapter, settings.RouteMetric, port, secretPath))
+            foreach (var arg in platform.OpenVpnArguments(openvpn, configPath, port, secretPath))
                 psi.ArgumentList.Add(arg);
 
             using var process = Sys.Start(psi);
@@ -189,8 +191,14 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, Wi
         {
             File.Delete(configPath);
             File.Delete(secretPath);
-            session.Socks?.Dispose();
-            StopRedirector();
+            try
+            {
+                platform.AfterStop();
+            }
+            catch (Exception e) when (e is UserError or IOException or UnauthorizedAccessException)
+            {
+                log.Add($"Temizlik sırasında hata: {e.Message}");
+            }
 
             lock (_gate)
             {
@@ -255,7 +263,7 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, Wi
                 break;
 
             case ManagementEvent.State { Name: "CONNECTED", LocalAddress: { } address }:
-                TunnelUp(session, address);
+                TunnelUp(session, management, address);
                 break;
 
             case ManagementEvent.State { Name: "RECONNECTING" or "EXITING" } state:
@@ -271,27 +279,8 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, Wi
         }
     }
 
-    private void TunnelUp(Session session, string address)
+    private void TunnelUp(Session session, ManagementClient management, string address)
     {
-        session.Socks?.Dispose();
-        session.Socks = null;
-        try
-        {
-            IReadOnlyList<string> servers = settings.Dns.Count > 0 ? settings.Dns : TunnelInfo.BuiltInDns;
-            var socks = new SocksServer(new SocksOptions(
-                new IPEndPoint(IPAddress.Loopback, settings.SocksPort),
-                IPAddress.Parse(address),
-                servers.Select(s => new IPEndPoint(IPAddress.Parse(s), 53)).ToList()));
-            socks.Start();
-            session.Socks = socks;
-        }
-        catch (SocketException e)
-        {
-            session.Error = $"SOCKS5 proxy başlatılamadı: {e.Message}";
-            session.Management?.RequestExit();
-            return;
-        }
-
         lock (_gate)
         {
             if (session.StopRequested)
@@ -301,16 +290,20 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, Wi
             _phase = TunnelPhase.Connected;
         }
 
-        log.Add($"Tünel hazır ({address}); SOCKS5 proxy 127.0.0.1:{settings.SocksPort}");
-        ApplyRedirector();
+        try
+        {
+            platform.TunnelUp(address);
+        }
+        catch (UserError e)
+        {
+            session.Error = e.Message;
+            management.RequestExit();
+        }
     }
 
     private void TunnelDown(Session session)
     {
-        // Without the proxy the redirected programs lose their connection instead of
-        // falling back to the normal one; the redirector itself keeps running.
-        session.Socks?.Dispose();
-        session.Socks = null;
+        platform.TunnelDown();
         lock (_gate)
         {
             if (session.StopRequested)
@@ -320,49 +313,6 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, Wi
         }
 
         log.Add("Tünel koptu; yeniden bağlanılıyor");
-    }
-
-    private void ApplyRedirector()
-    {
-        lock (_redirectorGate)
-        {
-            var apps = store.Apps();
-            var directory = ProxiFyreService.InstallDirectory();
-            try
-            {
-                if (apps.Count == 0 || directory is null)
-                {
-                    if (_redirecting)
-                        ProxiFyreService.Stop();
-                    _redirecting = false;
-                    if (apps.Count > 0)
-                        log.Add("ProxiFyre kurulu değil: seçili uygulamalar tünele ALINMIYOR, yalnızca SOCKS5 proxy kullanılabilir");
-                    return;
-                }
-
-                var dnsServer = settings.DnsThroughTunnel
-                    ? (settings.Dns.Count > 0 ? settings.Dns[0] : TunnelInfo.BuiltInDns[0])
-                    : null;
-                ProxiFyreService.Apply(directory, ProxiFyreConfig.Build(apps, settings.SocksPort, dnsServer));
-                _redirecting = true;
-                log.Add($"Tünele alınan uygulamalar: {string.Join(", ", apps)}");
-            }
-            catch (Exception e) when (e is UserError or IOException or UnauthorizedAccessException)
-            {
-                _redirecting = false;
-                log.Add($"Uygulama yönlendirme başlatılamadı: {e.Message}");
-            }
-        }
-    }
-
-    private void StopRedirector()
-    {
-        lock (_redirectorGate)
-        {
-            if (_redirecting)
-                ProxiFyreService.Stop();
-            _redirecting = false;
-        }
     }
 
     private void LogOpenVpn(string? line)
@@ -381,19 +331,6 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, Wi
         catch (UserError)
         {
             return null;
-        }
-    }
-
-    private static void EnsurePortIsFree(int port)
-    {
-        try
-        {
-            using var probe = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-            probe.Bind(new IPEndPoint(IPAddress.Loopback, port));
-        }
-        catch (SocketException)
-        {
-            throw new UserError($"127.0.0.1:{port} portu başka bir program tarafından kullanılıyor.");
         }
     }
 

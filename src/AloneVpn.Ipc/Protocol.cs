@@ -14,7 +14,11 @@ public static class Protocol
     public const string PipeName = "AloneVpn.Control";
 
     /// <summary>Unix domain socket the service listens on (Linux, macOS).</summary>
-    public const string SocketPath = "/run/alonevpn/control.sock";
+    public const string DefaultSocketPath = "/run/alonevpn/control.sock";
+
+    /// <summary>The socket in use; ALONEVPN_SOCKET points tests at a service of their own.</summary>
+    public static string SocketPath =>
+        Environment.GetEnvironmentVariable("ALONEVPN_SOCKET") is { Length: > 0 } path ? path : DefaultSocketPath;
 
     /// <summary>Upper bound for one message; a profile with inline keys is a few tens of kilobytes.</summary>
     public const int MaxMessageBytes = 1024 * 1024;
@@ -39,6 +43,9 @@ public static class Methods
     public const string GetApps = "apps.get";
     public const string SetApps = "apps.set";
     public const string Log = "log";
+
+    /// <summary>Linux only: start a program inside the tunnel, as the calling user.</summary>
+    public const string Launch = "apps.launch";
 }
 
 public sealed record Request(int Id, string Method, JsonElement? Params = null);
@@ -59,6 +66,13 @@ public enum TunnelPhase
 /// <param name="EngineInstalled">OpenVPN itself is present.</param>
 /// <param name="RedirectorInstalled">ProxiFyre is present; without it only the SOCKS5 proxy is usable.</param>
 /// <param name="RedirectorActive">The listed programs are being redirected right now.</param>
+/// <param name="SocksPort">Port of the local SOCKS5 proxy into the tunnel; 0 where there is none.</param>
+/// <param name="LaunchesApps">
+/// How programs get into the tunnel on this system. False (Windows): traffic
+/// of the listed programs is redirected wherever they were started. True
+/// (Linux): a program is in the tunnel only if it is started through
+/// <see cref="Methods.Launch"/>.
+/// </param>
 public sealed record StatusDto(
     TunnelPhase Phase,
     string? ProfileId,
@@ -70,7 +84,15 @@ public sealed record StatusDto(
     bool EngineInstalled,
     bool RedirectorInstalled,
     bool RedirectorActive,
-    string Version);
+    string Version,
+    bool LaunchesApps = false);
+
+/// <param name="Command">Program and arguments.</param>
+/// <param name="Environment">The caller's environment; a desktop program needs it to reach the session.</param>
+public sealed record LaunchRequest(
+    IReadOnlyList<string> Command,
+    IReadOnlyDictionary<string, string>? Environment = null,
+    string? WorkingDirectory = null);
 
 /// <param name="Server">First server of the profile, as "host:port", for display.</param>
 /// <param name="NeedsCredentials">The profile asks for a username and password.</param>

@@ -84,6 +84,28 @@ internal static class OpenVpnArgs
         "--verb", "3",
     ];
 
+    /// <summary>
+    /// Arguments used by the background service on Linux: the namespace setup
+    /// of <see cref="ForLinuxNamespace"/> (which needs the --up hook to move
+    /// the device), with credentials and state handled over the management
+    /// interface like on Windows.
+    /// </summary>
+    public static List<string> ForLinuxService(
+        string configPath, string tunName, Version openVpnVersion, string upHook, string downHook,
+        int managementPort, string managementPasswordFile)
+    {
+        var args = ForLinuxNamespace(configPath, tunName, openVpnVersion, upHook, downHook);
+        args.AddRange(
+        [
+            "--management", "127.0.0.1", managementPort.ToString(), managementPasswordFile,
+            "--management-hold",
+            "--management-query-passwords",
+            "--auth-retry", "none",
+            "--verb", "3",
+        ]);
+        return args;
+    }
+
     private static void AddAuthFile(List<string> args, string? authFile)
     {
         if (authFile is not null)

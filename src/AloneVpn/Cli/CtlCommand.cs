@@ -16,7 +16,8 @@ internal static class CtlCommand
         if (args.Length == 0)
             throw new UserError(
                 "usage: alonevpn ctl status | profiles | import <name> <file.ovpn> | delete <id> | " +
-                "credentials <id> <username> | connect <id> | disconnect | apps [set <exe>...] | log");
+                "credentials <id> <username> | connect <id> | disconnect | apps [set <exe>...] | log | " +
+                "launch <command> [args...]  (Linux: start a program inside the tunnel)");
 
         var (method, parameters) = args[0] switch
         {
@@ -31,6 +32,8 @@ internal static class CtlCommand
             "apps" when args.Length == 1 => (Methods.GetApps, null),
             "apps" when args[1] == "set" => (Methods.SetApps, new AppsDto(args[2..])),
             "log" => (Methods.Log, new LogRequest(0)),
+            "launch" when args.Length >= 2 => (Methods.Launch, new LaunchRequest(
+                args[1] == "--" ? args[2..] : args[1..], CurrentEnvironment(), Environment.CurrentDirectory)),
             _ => throw new UserError($"unknown or incomplete ctl command '{string.Join(' ', args)}'"),
         };
 
@@ -58,6 +61,15 @@ internal static class CtlCommand
         {
             throw new UserError(e.Message);
         }
+    }
+
+    private static Dictionary<string, string> CurrentEnvironment()
+    {
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
+            if (entry is { Key: string name, Value: string value })
+                environment[name] = value;
+        return environment;
     }
 
     private static string ReadProfile(string path) =>

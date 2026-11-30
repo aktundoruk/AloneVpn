@@ -27,26 +27,12 @@ internal static class LinuxUp
 
         if (LinuxState.LivePid(paths) is { } running)
             throw new UserError($"already running (pid {running}); stop it with: sudo alonevpn down");
-        if (Path.Exists(paths.NetnsMount))
-        {
-            Console.Error.WriteLine($"alonevpn: removing stale namespace '{ns}'");
-            Sys.Check(["ip", "netns", "del", ns]);
-        }
-
         Directory.CreateDirectory(paths.StateDir);
         File.Delete(paths.StateFile);
         File.WriteAllText(paths.PidFile, Environment.ProcessId.ToString());
         try
         {
-            Sys.Check(["ip", "netns", "add", ns]);
-            Sys.Check(["ip", "-n", ns, "link", "set", "dev", "lo", "up"]);
-
-            // The files must exist before any app starts; the hook fills in the real DNS servers.
-            Directory.CreateDirectory(paths.NetnsEtcDir);
-            File.WriteAllText(paths.ResolvConf,
-                DnsFiles.ResolvConf(linux.Dns.Count > 0 ? linux.Dns : TunnelInfo.BuiltInDns));
-            if (File.Exists("/etc/nsswitch.conf"))
-                File.WriteAllText(paths.NsswitchConf, DnsFiles.Nsswitch(File.ReadAllText("/etc/nsswitch.conf")));
+            LinuxNamespace.Create(paths, linux.Dns);
 
             var self = SelfCommand.Argv();
             var hookArgs = new List<string> { "--ns", ns };
@@ -102,33 +88,7 @@ internal static class LinuxUp
 
     private static void Cleanup(LinuxPaths paths)
     {
-        var ns = paths.Namespace;
-        if (Path.Exists(paths.NetnsMount))
-        {
-            var remaining = Sys.Capture(["ip", "netns", "pids", ns]).Stdout
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
-            var deleted = Sys.Capture(["ip", "netns", "del", ns]);
-            if (deleted.ExitCode != 0)
-                Console.Error.WriteLine($"alonevpn: could not remove namespace '{ns}': {deleted.Stderr.Trim()}");
-            else if (remaining > 0)
-                Console.Error.WriteLine(
-                    $"alonevpn: {remaining} process(es) still running in the namespace now have no network");
-        }
-
-        TryDelete(paths.NetnsEtcDir);
-        TryDelete(paths.StateDir);
-    }
-
-    private static void TryDelete(string directory)
-    {
-        try
-        {
-            if (Directory.Exists(directory))
-                Directory.Delete(directory, recursive: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine($"alonevpn: could not remove {directory}: {e.Message}");
-        }
+        foreach (var note in LinuxNamespace.Remove(paths))
+            Console.Error.WriteLine($"alonevpn: {note}");
     }
 }

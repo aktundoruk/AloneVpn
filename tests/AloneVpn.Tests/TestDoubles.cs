@@ -23,4 +23,7 @@ internal sealed class FakeTunnel : ITunnelController
     public void Connect(string profileId) => ConnectedTo = profileId;
     public void Disconnect() => Phase = TunnelPhase.Disconnected;
     public void AppsChanged() => AppsChangedCalls++;
+
+    public (CallerIdentity? Caller, LaunchRequest Request)? Launched;
+    public void Launch(CallerIdentity? caller, LaunchRequest request) => Launched = (caller, request);
 }

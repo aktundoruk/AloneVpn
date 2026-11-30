@@ -9,7 +9,8 @@ namespace AloneVpn.Service;
 /// </summary>
 internal sealed class ControlDispatcher(ITunnelController tunnel, ServiceStore store, LogBuffer log)
 {
-    public string Handle(string requestLine)
+    /// <param name="caller">The user who sent the request, where the transport knows.</param>
+    public string Handle(string requestLine, CallerIdentity? caller = null)
     {
         var id = 0;
         try
@@ -17,7 +18,7 @@ internal sealed class ControlDispatcher(ITunnelController tunnel, ServiceStore s
             var request = JsonSerializer.Deserialize<Request>(requestLine, Protocol.Json)
                 ?? throw new JsonException("empty request");
             id = request.Id;
-            var result = Invoke(request);
+            var result = Invoke(request, caller);
             return Serialize(new Response(id, true, JsonSerializer.SerializeToElement(result, Protocol.Json)));
         }
         catch (UserError e)
@@ -36,10 +37,14 @@ internal sealed class ControlDispatcher(ITunnelController tunnel, ServiceStore s
         }
     }
 
-    private object Invoke(Request request)
+    private object Invoke(Request request, CallerIdentity? caller)
     {
         switch (request.Method)
         {
+            case Methods.Launch:
+                tunnel.Launch(caller, Parameters<LaunchRequest>(request));
+                return tunnel.Status();
+
             case Methods.Status:
                 return tunnel.Status();
 

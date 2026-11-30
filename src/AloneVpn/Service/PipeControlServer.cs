@@ -2,7 +2,6 @@ using System.IO.Pipes;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
-using System.Text;
 using AloneVpn.Ipc;
 
 namespace AloneVpn.Service;
@@ -103,7 +102,8 @@ internal sealed class PipeControlServer(
     {
         try
         {
-            await ServeAsync(pipe);
+            // Windows identifies callers by token, not by a user number; nothing here needs it yet.
+            await ControlConnection.ServeAsync(pipe, dispatcher, caller: null, _requestTimeout, Linger, _stopping.Token);
         }
         catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
         {
@@ -118,50 +118,5 @@ internal sealed class PipeControlServer(
             await pipe.DisposeAsync();
             _clients.Release();
         }
-    }
-
-    private async Task ServeAsync(NamedPipeServerStream pipe)
-    {
-        string? line;
-        using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token))
-        {
-            timeout.CancelAfter(_requestTimeout);
-            line = await ReadLineAsync(pipe, timeout.Token);
-        }
-
-        if (line is null)
-            return;
-
-        // Handlers may block (disconnect waits for OpenVPN), so keep them off the I/O path.
-        var response = await Task.Run(() => dispatcher.Handle(line));
-
-        using var closing = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
-        closing.CancelAfter(Linger);
-        await pipe.WriteAsync(Encoding.UTF8.GetBytes(response + "\n"), closing.Token);
-        await pipe.FlushAsync(closing.Token);
-
-        // Closing a pipe throws away what the client has not read yet, so wait
-        // for the client to close its end (it does, right after reading the answer).
-        _ = await pipe.ReadAsync(new byte[1], closing.Token);
-    }
-
-    /// <summary>Reads up to the first newline; null if the client sends too much or nothing.</summary>
-    private static async Task<string?> ReadLineAsync(Stream stream, CancellationToken cancellation)
-    {
-        using var collected = new MemoryStream();
-        var buffer = new byte[8192];
-        while (collected.Length <= Protocol.MaxMessageBytes)
-        {
-            var read = await stream.ReadAsync(buffer, cancellation);
-            if (read == 0)
-                return null;
-
-            var newline = Array.IndexOf(buffer, (byte)'\n', 0, read);
-            collected.Write(buffer, 0, newline >= 0 ? newline : read);
-            if (newline >= 0)
-                return Encoding.UTF8.GetString(collected.GetBuffer(), 0, (int)collected.Length);
-        }
-
-        return null;
     }
 }

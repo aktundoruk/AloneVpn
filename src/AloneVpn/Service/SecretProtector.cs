@@ -13,6 +13,18 @@ internal interface ISecretProtector
 }
 
 /// <summary>
+/// Stores the secret as it is. Used on Linux, which has no counterpart to
+/// DPAPI for a system service: the protection there is the service's data
+/// directory, readable by root only, the same way NetworkManager keeps VPN
+/// secrets. Encrypting with a key stored next to the data would add nothing.
+/// </summary>
+internal sealed class FilePermissionProtector : ISecretProtector
+{
+    public byte[] Protect(byte[] secret) => secret;
+    public byte[]? Unprotect(byte[] stored) => stored;
+}
+
+/// <summary>
 /// Windows DPAPI under the account the service runs as. Only that account
 /// can decrypt, so a stored password is useless to other users of the
 /// machine and on any other machine.

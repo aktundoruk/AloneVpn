@@ -62,9 +62,7 @@ internal static class CommandRouter
                     throw Unsupported();
                 }
                 case "service":
-                    if (OperatingSystem.IsWindows())
-                        return Service.ServiceCommand.Run(rest);
-                    throw new UserError("the background service exists only on Windows so far");
+                    return Service.ServiceCommand.Run(rest);
                 case "ctl":
                     return CtlCommand.Run(rest);
                 case "hook-up":

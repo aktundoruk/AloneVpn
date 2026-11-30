@@ -13,6 +13,11 @@ internal static class NamespaceHook
 {
     public static int Up(string[] args)
     {
+        // OpenVPN may start its scripts with an almost empty environment (it does on
+        // Windows); without PATH the `ip` commands below could not even be found.
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PATH")))
+            Environment.SetEnvironmentVariable("PATH", "/usr/sbin:/usr/bin:/sbin:/bin");
+
         var parsed = ParsedArgs.Parse(args, "ns", "dns");
         var linux = new LinuxConfig
         {
