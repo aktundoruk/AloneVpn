@@ -288,11 +288,92 @@ public partial class MainViewModel : ViewModelBase
 
     public bool NewUsesTlsKey => NewTlsModeIndex != 0;
 
+    /// <summary>0: fetch the profile from the server; 1: type every value in by hand.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsServerMode), nameof(IsManualMode))]
+    private int _newModeIndex;
+
+    public bool IsServerMode => NewModeIndex == 0;
+    public bool IsManualMode => NewModeIndex == 1;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanFetch))]
+    private bool _isFetching;
+
+    public bool CanFetch => !IsFetching;
+
+    /// <summary>Fingerprint of a server certificate that could not be verified and awaits the user's decision.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingFingerprint))]
+    private string _pendingFingerprint = "";
+
+    public bool HasPendingFingerprint => PendingFingerprint.Length > 0;
+
+    private string? _trustedFingerprint;
+
+    [RelayCommand]
+    private Task FetchFromServerAsync() => FetchFromServerAsync(trustPending: false);
+
+    /// <summary>The user looked at the fingerprint and accepts this server.</summary>
+    [RelayCommand]
+    private Task TrustAndFetchAsync() => FetchFromServerAsync(trustPending: true);
+
+    private Task FetchFromServerAsync(bool trustPending) => GuardAsync(async () =>
+    {
+        if (NewHost.Trim().Length == 0 || NewUsername.Length == 0 || NewPassword.Length == 0)
+        {
+            Error = "Sunucu adresini, kullanıcı adını ve parolayı girin.";
+            return;
+        }
+
+        if (trustPending)
+            _trustedFingerprint = PendingFingerprint;
+        PendingFingerprint = "";
+
+        ServerProfileResult fetched;
+        IsFetching = true;
+        try
+        {
+            fetched = await AccessServerClient.FetchProfileAsync(
+                NewHost, NewUsername, NewPassword, _trustedFingerprint);
+        }
+        finally
+        {
+            IsFetching = false;
+        }
+
+        switch (fetched)
+        {
+            case ServerProfileResult.UntrustedCertificate untrusted:
+                PendingFingerprint = untrusted.Fingerprint;
+                return;
+            case ServerProfileResult.Failed failed:
+                Error = failed.Message;
+                return;
+            case ServerProfileResult.Success success:
+                var name = NewName.Trim().Length > 0 ? NewName.Trim() : NewHost.Trim();
+                var result = await _client.CallAsync<ImportProfileResult>(
+                    Methods.ImportProfile, new ImportProfileRequest(name, success.Profile));
+                if (result.Profile.NeedsCredentials)
+                    await _client.CallAsync(Methods.SetCredentials,
+                        new CredentialsRequest(result.Profile.Id, NewUsername, NewPassword));
+
+                NewPassword = "";
+                await LoadProfilesAsync(result.Profile.Id);
+                IsCreatingProfile = false;
+                Notice = $"'{result.Profile.Name}' profili sunucudan alındı. Artık Bağlan'a basabilirsiniz.";
+                return;
+        }
+    });
+
     [RelayCommand]
     private void StartNewProfile()
     {
         Error = "";
         Notice = "";
+        NewModeIndex = 0;
+        PendingFingerprint = "";
+        _trustedFingerprint = null;
         NewName = NewHost = NewUsername = NewPassword = "";
         NewCa = NewCertificate = NewPrivateKey = NewTlsKey = NewCipher = NewExtraLines = "";
         NewPort = "1194";
@@ -304,6 +385,14 @@ public partial class MainViewModel : ViewModelBase
 
     [RelayCommand]
     private void CancelNewProfile() => IsCreatingProfile = false;
+
+    [RelayCommand]
+    private void UseManualMode()
+    {
+        Error = "";
+        PendingFingerprint = "";
+        NewModeIndex = 1;
+    }
 
     /// <summary>Fills one of the certificate/key boxes from a file; <paramref name="field"/> names the box.</summary>
     [RelayCommand]

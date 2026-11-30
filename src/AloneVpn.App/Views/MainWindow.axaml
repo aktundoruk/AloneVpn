@@ -193,12 +193,16 @@
                             <StackPanel>
                                 <TextBlock Classes="heading" Text="Yeni profil" />
                                 <TextBlock Classes="muted" Margin="0,4,0,0"
-                                           Text="Sunucu bilgilerini elle girin. Sertifika ve anahtarları yapıştırabilir ya da dosyadan yükleyebilirsiniz." />
+                                           Text="Sunucunuzun adresini, kullanıcı adınızı ve parolanızı girin; gerisini uygulama sunucudan alır." />
                             </StackPanel>
                             <Button Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0" Content="Vazgeç"
                                     Command="{Binding CancelNewProfileCommand}" />
-                            <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content="Profili kaydet"
-                                    Command="{Binding SaveNewProfileCommand}" IsEnabled="{Binding CanUseService}" />
+                            <Panel Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0">
+                                <Button Content="Profili sunucudan al" IsVisible="{Binding IsServerMode}"
+                                        Command="{Binding FetchFromServerCommand}" IsEnabled="{Binding CanFetch}" />
+                                <Button Content="Profili kaydet" IsVisible="{Binding IsManualMode}"
+                                        Command="{Binding SaveNewProfileCommand}" IsEnabled="{Binding CanUseService}" />
+                            </Panel>
                         </Grid>
 
                         <ScrollViewer>
@@ -215,6 +219,52 @@
                                         <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,monospace" />
                                     </Style>
                                 </StackPanel.Styles>
+
+                                <!-- The simple way: the server hands out the whole profile. -->
+                                <StackPanel Spacing="10" IsVisible="{Binding IsServerMode}">
+                                    <Grid ColumnDefinitions="160,*">
+                                        <TextBlock Classes="label" Text="Sunucu adresi" />
+                                        <TextBox Grid.Column="1" Text="{Binding NewHost}" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="160,*">
+                                        <TextBlock Classes="label" Text="Kullanıcı adı" />
+                                        <TextBox Grid.Column="1" Text="{Binding NewUsername}" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="160,*">
+                                        <TextBlock Classes="label" Text="Parola" />
+                                        <TextBox Grid.Column="1" PasswordChar="•" Text="{Binding NewPassword}" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="160,*">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Profil adı" />
+                                            <TextBlock Classes="muted" FontSize="12" Text="isteğe bağlı" />
+                                        </StackPanel>
+                                        <TextBox Grid.Column="1" Text="{Binding NewName}" />
+                                    </Grid>
+
+                                    <TextBlock Classes="muted" IsVisible="{Binding IsFetching}"
+                                               Text="Sunucuya bağlanılıyor…" />
+
+                                    <Border Classes="warning" IsVisible="{Binding HasPendingFingerprint}">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock TextWrapping="Wrap"
+                                                       Text="Bu sunucunun kimliği doğrulanamadı; kendi sunucunuzda bu normaldir (kendinden imzalı sertifika). Henüz hiçbir bilgi gönderilmedi. Adresi doğru yazdığınızdan eminseniz devam edin:" />
+                                            <TextBlock FontSize="11" TextWrapping="Wrap"
+                                                       FontFamily="Cascadia Mono,Consolas,Menlo,monospace"
+                                                       Text="{Binding PendingFingerprint}" />
+                                            <Button HorizontalAlignment="Left" Content="Bu sunucuya güven ve devam et"
+                                                    Command="{Binding TrustAndFetchCommand}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <TextBlock Classes="muted"
+                                               Text="OpenVPN Access Server kullanan sunucularda çalışır (OpenVPN Connect'e adres yazarak bağlandığınız sunucular). Sunucunuz farklıysa .ovpn dosyasını içe aktarın ya da aşağıdan bilgileri elle girin." />
+                                    <Button HorizontalAlignment="Left" Content="Bilgileri elle gir (gelişmiş)…"
+                                            Command="{Binding UseManualModeCommand}" />
+                                </StackPanel>
+
+                                <!-- The detailed way, for servers that do not hand out profiles. -->
+                                <StackPanel Spacing="10" IsVisible="{Binding IsManualMode}">
 
                                 <Grid ColumnDefinitions="160,*">
                                     <TextBlock Classes="label" Text="Profil adı" />
@@ -308,6 +358,8 @@
                                     </StackPanel>
                                     <TextBox Grid.Column="1" Classes="pem" Height="60" Text="{Binding NewExtraLines}" />
                                 </Grid>
+
+                                </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
@@ -318,7 +370,7 @@
                             <StackPanel>
                                 <TextBlock Classes="heading" Text="OpenVPN profilleri" />
                                 <TextBlock Classes="muted" Margin="0,4,0,8"
-                                           Text="Sunucu bilgilerini elle girerek yeni bir profil oluşturun ya da hazır bir .ovpn dosyasını içe aktarın." />
+                                           Text="Sunucu adresi, kullanıcı adı ve parolayla yeni bir profil oluşturun ya da hazır bir .ovpn dosyasını içe aktarın." />
                             </StackPanel>
                             <Button Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0" Content="Yeni profil…"
                                     Command="{Binding StartNewProfileCommand}" IsEnabled="{Binding CanUseService}" />
