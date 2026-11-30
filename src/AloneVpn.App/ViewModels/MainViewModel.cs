@@ -1,0 +1,374 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using AloneVpn.Ipc;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace AloneVpn.App.ViewModels;
+
+/// <summary>
+/// The whole window. The app holds no VPN logic: it shows what the background
+/// service reports once a second and sends it the user's commands.
+/// </summary>
+public partial class MainViewModel : ViewModelBase
+{
+    private const int MaxLogLines = 400;
+
+    private readonly ControlClient _client = new();
+    private readonly List<string> _logLines = [];
+    private DispatcherTimer? _timer;
+    private long _logCursor;
+    private bool _listsLoaded;
+    private bool _refreshing;
+
+    /// <summary>Asks the user for a profile file; returns its name and text. Set by the window.</summary>
+    public Func<Task<(string Name, string Content)?>>? PickProfile { get; set; }
+
+    /// <summary>Asks the user for a program; returns the executable's file name. Set by the window.</summary>
+    public Func<Task<string?>>? PickExecutable { get; set; }
+
+    public ObservableCollection<ProfileItem> Profiles { get; } = [];
+    public ObservableCollection<TunnelledApp> Apps { get; } = [];
+    public ObservableCollection<RunningApp> RunningApps { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusTitle), nameof(StatusDetail), nameof(CanUseService))]
+    private bool _serviceAvailable = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(
+        nameof(StatusTitle), nameof(StatusDetail), nameof(ConnectButtonText), nameof(IsConnected),
+        nameof(IsTransitioning), nameof(ShowCredentials), nameof(CanChooseProfile),
+        nameof(RedirectorMissing), nameof(EngineMissing), nameof(ProxyHint))]
+    private StatusDto? _status;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCredentials), nameof(PasswordHint))]
+    private ProfileItem? _selectedProfile;
+
+    [ObservableProperty] private string _username = "";
+    [ObservableProperty] private string _password = "";
+    [ObservableProperty] private string _newAppName = "";
+    [ObservableProperty] private string _logText = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    private string _error = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotice))]
+    private string _notice = "";
+
+    public bool HasError => Error.Length > 0;
+    public bool HasNotice => Notice.Length > 0;
+    public bool CanUseService => ServiceAvailable;
+
+    public bool IsConnected => Status?.Phase == TunnelPhase.Connected;
+
+    public bool IsTransitioning => Status?.Phase is
+        TunnelPhase.Connecting or TunnelPhase.Reconnecting or TunnelPhase.Disconnecting;
+
+    public bool CanChooseProfile => Status?.Phase == TunnelPhase.Disconnected;
+    public bool RedirectorMissing => Status is { RedirectorInstalled: false };
+    public bool EngineMissing => Status is { EngineInstalled: false };
+
+    public bool ShowCredentials =>
+        SelectedProfile?.Profile.NeedsCredentials == true && Status?.Phase == TunnelPhase.Disconnected;
+
+    public string PasswordHint => SelectedProfile?.Profile.HasCredentials == true
+        ? "Parola kayıtlı. Değiştirmek için yenisini yazın."
+        : "Parola bu bilgisayarda şifreli olarak saklanır.";
+
+    public string ProxyHint => Status is null
+        ? ""
+        : $"Proxy ayarı olan programlar doğrudan socks5://127.0.0.1:{Status.SocksPort} adresini kullanabilir.";
+
+    public string StatusTitle => !ServiceAvailable
+        ? "Servis çalışmıyor"
+        : Status?.Phase switch
+        {
+            TunnelPhase.Connected => "Bağlı",
+            TunnelPhase.Connecting => "Bağlanıyor…",
+            TunnelPhase.Reconnecting => "Yeniden bağlanıyor…",
+            TunnelPhase.Disconnecting => "Bağlantı kesiliyor…",
+            TunnelPhase.Disconnected => "Bağlı değil",
+            _ => "Servise bağlanılıyor…",
+        };
+
+    public string StatusDetail
+    {
+        get
+        {
+            if (!ServiceAvailable || Status is null)
+                return "";
+            return Status.Phase switch
+            {
+                TunnelPhase.Connected => $"{Status.ProfileName} · tünel adresi {Status.TunnelAddress}",
+                TunnelPhase.Disconnected => Status.LastError ?? "Yalnızca seçtiğiniz uygulamalar tünelden geçer.",
+                _ => Status.ProfileName ?? "",
+            };
+        }
+    }
+
+    public string ConnectButtonText => Status?.Phase is null or TunnelPhase.Disconnected ? "Bağlan" : "Bağlantıyı kes";
+
+    /// <summary>Starts polling the service. Called once the window exists.</summary>
+    public void Start()
+    {
+        _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => _ = RefreshAsync());
+        _timer.Start();
+        _ = RefreshAsync();
+        _ = RefreshRunningAppsAsync();
+    }
+
+    partial void OnSelectedProfileChanged(ProfileItem? value)
+    {
+        Username = value?.Profile.Username ?? "";
+        Password = "";
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_refreshing)
+            return;
+        _refreshing = true;
+        try
+        {
+            Status = await _client.CallAsync<StatusDto>(Methods.Status);
+            ServiceAvailable = true;
+
+            if (!_listsLoaded)
+            {
+                await LoadProfilesAsync(null);
+                ShowApps(await _client.CallAsync<AppsDto>(Methods.GetApps));
+                _listsLoaded = true;
+            }
+
+            var log = await _client.CallAsync<LogDto>(Methods.Log, new LogRequest(_logCursor));
+            if (log.Last < _logCursor)
+            {
+                // The service restarted and numbers its lines from the start again.
+                _logLines.Clear();
+                _logCursor = 0;
+                log = await _client.CallAsync<LogDto>(Methods.Log, new LogRequest(0));
+            }
+
+            if (log.Lines.Count > 0)
+            {
+                _logLines.AddRange(log.Lines);
+                if (_logLines.Count > MaxLogLines)
+                    _logLines.RemoveRange(0, _logLines.Count - MaxLogLines);
+                LogText = string.Join(Environment.NewLine, _logLines);
+            }
+
+            _logCursor = log.Last;
+        }
+        catch (ServiceUnavailableException)
+        {
+            ServiceAvailable = false;
+            Status = null;
+            _listsLoaded = false;
+        }
+        catch (ServiceErrorException e)
+        {
+            Error = e.Message;
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+    }
+
+    /// <summary>Runs a user action, turning failures into the message shown in the window.</summary>
+    private async Task GuardAsync(Func<Task> action)
+    {
+        Error = "";
+        Notice = "";
+        try
+        {
+            await action();
+        }
+        catch (ServiceUnavailableException)
+        {
+            ServiceAvailable = false;
+            Error = "AloneVpn servisine ulaşılamıyor.";
+        }
+        catch (ServiceErrorException e)
+        {
+            Error = e.Message;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            Error = e.Message;
+        }
+    }
+
+    [RelayCommand]
+    private Task ToggleConnectionAsync() => GuardAsync(async () =>
+    {
+        if (Status is null)
+            return;
+
+        if (Status.Phase != TunnelPhase.Disconnected)
+        {
+            Status = await _client.CallAsync<StatusDto>(Methods.Disconnect);
+            return;
+        }
+
+        var selected = SelectedProfile;
+        if (selected is null)
+        {
+            Error = "Önce Profiller sekmesinden bir OpenVPN profili içe aktarın.";
+            return;
+        }
+
+        if (selected.Profile.NeedsCredentials)
+        {
+            if (Password.Length > 0 && Username.Length > 0)
+            {
+                await _client.CallAsync(Methods.SetCredentials,
+                    new CredentialsRequest(selected.Id, Username, Password));
+                await LoadProfilesAsync(selected.Id);
+            }
+            else if (!selected.Profile.HasCredentials)
+            {
+                Error = "Bu profil için kullanıcı adı ve parolayı girin.";
+                return;
+            }
+        }
+
+        Status = await _client.CallAsync<StatusDto>(Methods.Connect, new ProfileIdRequest(selected.Id));
+    });
+
+    [RelayCommand]
+    private Task ImportProfileAsync() => GuardAsync(async () =>
+    {
+        if (PickProfile is null || await PickProfile() is not { } picked)
+            return;
+
+        var result = await _client.CallAsync<ImportProfileResult>(
+            Methods.ImportProfile, new ImportProfileRequest(picked.Name, picked.Content));
+        await LoadProfilesAsync(result.Profile.Id);
+        Notice = result.RemovedDirectives.Count == 0
+            ? $"'{result.Profile.Name}' profili eklendi."
+            : $"'{result.Profile.Name}' profili eklendi. Güvenlik nedeniyle kullanılmayacak satırlar: "
+              + string.Join("; ", result.RemovedDirectives);
+    });
+
+    private Task DeleteProfileAsync(ProfileItem item) => GuardAsync(async () =>
+    {
+        await _client.CallAsync(Methods.DeleteProfile, new ProfileIdRequest(item.Id));
+        await LoadProfilesAsync(SelectedProfile?.Id);
+    });
+
+    private async Task LoadProfilesAsync(string? select)
+    {
+        var profiles = await _client.CallAsync<List<ProfileDto>>(Methods.ListProfiles);
+        select ??= SelectedProfile?.Id ?? Status?.ProfileId;
+
+        Profiles.Clear();
+        foreach (var profile in profiles)
+            Profiles.Add(new ProfileItem(profile, DeleteProfileAsync));
+        SelectedProfile = Profiles.FirstOrDefault(p => p.Id == select) ?? Profiles.FirstOrDefault();
+    }
+
+    [RelayCommand]
+    private async Task AddTypedAppAsync()
+    {
+        var name = NewAppName.Trim();
+        if (name.Length == 0)
+            return;
+        await AddAppAsync(name);
+        NewAppName = "";
+    }
+
+    [RelayCommand]
+    private async Task BrowseAppAsync()
+    {
+        if (PickExecutable is not null && await PickExecutable() is { } executable)
+            await AddAppAsync(executable);
+    }
+
+    private Task AddAppAsync(string name) => SetAppsAsync(Apps.Select(a => a.Name).Append(name));
+
+    private Task RemoveAppAsync(string name) =>
+        SetAppsAsync(Apps.Select(a => a.Name).Where(a => !a.Equals(name, StringComparison.OrdinalIgnoreCase)));
+
+    private Task SetAppsAsync(IEnumerable<string> apps) => GuardAsync(async () =>
+        ShowApps(await _client.CallAsync<AppsDto>(Methods.SetApps, new AppsDto(apps.ToList()))));
+
+    private void ShowApps(AppsDto apps)
+    {
+        Apps.Clear();
+        foreach (var app in apps.Apps)
+            Apps.Add(new TunnelledApp(app, RemoveAppAsync));
+        _ = RefreshRunningAppsAsync(); // what is tunnelled is no longer offered, and the reverse
+    }
+
+    [RelayCommand]
+    private async Task RefreshRunningAppsAsync()
+    {
+        var found = await Task.Run(FindRunningApps);
+        var tunnelled = Apps.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        RunningApps.Clear();
+        foreach (var (executable, title) in found)
+            if (!tunnelled.Contains(executable))
+                RunningApps.Add(new RunningApp(executable, title, AddAppAsync));
+    }
+
+    /// <summary>Programs that currently show a window, one entry per executable name.</summary>
+    private static List<(string Executable, string Title)> FindRunningApps()
+    {
+        var own = Environment.ProcessId;
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var process in Process.GetProcesses())
+        {
+            using (process)
+            {
+                try
+                {
+                    if (process.Id == own || string.IsNullOrWhiteSpace(process.MainWindowTitle))
+                        continue;
+                    var executable = OperatingSystem.IsWindows() ? process.ProcessName + ".exe" : process.ProcessName;
+                    result.TryAdd(executable, process.MainWindowTitle);
+                }
+                catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException)
+                {
+                    // the process ended, or belongs to another user
+                }
+            }
+        }
+
+        return result.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase).Select(p => (p.Key, p.Value)).ToList();
+    }
+
+    /// <summary>Installs and starts the background service; Windows asks for administrator approval once.</summary>
+    [RelayCommand]
+    private Task InstallServiceAsync() => GuardAsync(async () =>
+    {
+        var cli = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "alonevpn.exe" : "alonevpn");
+        if (!File.Exists(cli))
+        {
+            Error = $"alonevpn programı bulunamadı: {cli}";
+            return;
+        }
+
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(cli, "service install")
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            });
+            if (process is not null)
+                await process.WaitForExitAsync();
+        }
+        catch (Win32Exception e) when (e.NativeErrorCode == 1223)
+        {
+            Error = "Yönetici onayı verilmedi; servis kurulmadı.";
+        }
+    });
+}

@@ -1,6 +1,8 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/AloneVpn/AloneVpn.csproj" />
+    <Project Path="src/AloneVpn.Ipc/AloneVpn.Ipc.csproj" />
+    <Project Path="src/AloneVpn.App/AloneVpn.App.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AloneVpn.Tests/AloneVpn.Tests.csproj" />

@@ -1,0 +1,227 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AloneVpn.App.ViewModels"
+        x:Class="AloneVpn.App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Title="AloneVpn"
+        Width="880" Height="640" MinWidth="720" MinHeight="520">
+
+    <Window.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="#33808080" />
+            <Setter Property="Background" Value="#0F808080" />
+        </Style>
+        <Style Selector="Border.warning">
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="#33E0A030" />
+        </Style>
+        <Style Selector="Border.error">
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="#33D04040" />
+        </Style>
+        <Style Selector="Border.notice">
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="#332E9E5B" />
+        </Style>
+        <Style Selector="Ellipse.dot">
+            <Setter Property="Width" Value="14" />
+            <Setter Property="Height" Value="14" />
+            <Setter Property="Fill" Value="#9AA0A6" />
+        </Style>
+        <Style Selector="Ellipse.dot.busy">
+            <Setter Property="Fill" Value="#E0A030" />
+        </Style>
+        <Style Selector="Ellipse.dot.on">
+            <Setter Property="Fill" Value="#2E9E5B" />
+        </Style>
+        <Style Selector="TextBlock.heading">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Opacity" Value="0.7" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </Window.Styles>
+
+    <DockPanel Margin="16">
+
+        <!-- Shown until the background service answers. -->
+        <Border DockPanel.Dock="Top" Classes="warning" Margin="0,0,0,12" IsVisible="{Binding !ServiceAvailable}">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
+                           Text="AloneVpn servisi çalışmıyor. Tüneli bu servis yönetir; kurmak için bir kez yönetici onayı gerekir." />
+                <Button Grid.Column="1" Margin="12,0,0,0" Content="Servisi kur ve başlat"
+                        Command="{Binding InstallServiceCommand}" />
+            </Grid>
+        </Border>
+
+        <!-- Connection -->
+        <Border DockPanel.Dock="Top" Classes="card">
+            <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                    <Ellipse Classes="dot" Classes.on="{Binding IsConnected}" Classes.busy="{Binding IsTransitioning}"
+                             VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock FontSize="20" FontWeight="SemiBold" Text="{Binding StatusTitle}" />
+                        <TextBlock Classes="muted" Text="{Binding StatusDetail}" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="2" Width="200" VerticalAlignment="Center" Margin="12,0"
+                              ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
+                              IsEnabled="{Binding CanChooseProfile}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ProfileItem">
+                                <TextBlock Text="{Binding Name}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Grid.Column="3" MinWidth="140" Padding="16,8" VerticalAlignment="Center"
+                            HorizontalContentAlignment="Center"
+                            Content="{Binding ConnectButtonText}" Command="{Binding ToggleConnectionCommand}"
+                            IsEnabled="{Binding CanUseService}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="Auto,200,Auto,200,*" IsVisible="{Binding ShowCredentials}">
+                    <TextBlock VerticalAlignment="Center" Text="Kullanıcı adı" Margin="0,0,8,0" />
+                    <TextBox Grid.Column="1" Text="{Binding Username}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Parola" Margin="16,0,8,0" />
+                    <TextBox Grid.Column="3" PasswordChar="•" Text="{Binding Password}" />
+                    <TextBlock Grid.Column="4" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0"
+                               Text="{Binding PasswordHint}" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Top" Classes="error" Margin="0,12,0,0" IsVisible="{Binding HasError}">
+            <TextBlock TextWrapping="Wrap" Text="{Binding Error}" />
+        </Border>
+        <Border DockPanel.Dock="Top" Classes="notice" Margin="0,12,0,0" IsVisible="{Binding HasNotice}">
+            <TextBlock TextWrapping="Wrap" Text="{Binding Notice}" />
+        </Border>
+        <Border DockPanel.Dock="Top" Classes="warning" Margin="0,12,0,0" IsVisible="{Binding EngineMissing}">
+            <TextBlock TextWrapping="Wrap"
+                       Text="OpenVPN bulunamadı. Bağlanabilmek için OpenVPN topluluk sürümünü kurun." />
+        </Border>
+
+        <TabControl x:Name="Tabs" Margin="0,12,0,0">
+
+            <TabItem Header="Uygulamalar">
+                <Grid ColumnDefinitions="*,12,*" Margin="0,12,0,0">
+
+                    <Border Classes="card">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Classes="heading" Text="Tünelden geçen uygulamalar" />
+                            <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="0,4,0,8"
+                                       Text="Bu listedekiler VPN'i kullanır. Diğer her şey normal bağlantınızdan gider." />
+                            <Border DockPanel.Dock="Top" Classes="warning" Margin="0,0,0,8"
+                                    IsVisible="{Binding RedirectorMissing}">
+                                <TextBlock TextWrapping="Wrap"
+                                           Text="ProxiFyre kurulu değil: uygulamalar tünele alınamaz, yalnızca SOCKS5 proxy kullanılabilir." />
+                            </Border>
+
+                            <TextBlock DockPanel.Dock="Bottom" Classes="muted" Margin="0,8,0,0" Text="{Binding ProxyHint}" />
+                            <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,Auto" Margin="0,8,0,0">
+                                <TextBox Text="{Binding NewAppName}" />
+                                <Button Grid.Column="1" Margin="8,0,0,0" Content="Ekle"
+                                        Command="{Binding AddTypedAppCommand}" />
+                                <Button Grid.Column="2" Margin="8,0,0,0" Content="Dosyadan seç…"
+                                        Command="{Binding BrowseAppCommand}" />
+                            </Grid>
+                            <TextBlock DockPanel.Dock="Bottom" Classes="muted" Margin="0,8,0,0"
+                                       Text="Program adını yazarak ekleyin (ör. Discord.exe):" />
+
+                            <ScrollViewer>
+                                <ItemsControl ItemsSource="{Binding Apps}" Margin="0,0,16,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:TunnelledApp">
+                                            <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                                                <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
+                                                <Button Grid.Column="1" Content="Kaldır" Command="{Binding RemoveCommand}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" Classes="card">
+                        <DockPanel>
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="heading" VerticalAlignment="Center" Text="Çalışan uygulamalar" />
+                                <Button Grid.Column="1" Content="Yenile" Command="{Binding RefreshRunningAppsCommand}" />
+                            </Grid>
+                            <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="0,4,0,8"
+                                       Text="Şu an penceresi açık olan programlar." />
+
+                            <ScrollViewer>
+                                <ItemsControl ItemsSource="{Binding RunningApps}" Margin="0,0,16,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:RunningApp">
+                                            <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Executable}" />
+                                                    <TextBlock Classes="muted" FontSize="12" TextWrapping="NoWrap"
+                                                               TextTrimming="CharacterEllipsis" Text="{Binding Title}" />
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Margin="8,0,0,0" Content="Tünele al"
+                                                        Command="{Binding AddCommand}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Profiller">
+                <Border Classes="card" Margin="0,12,0,0">
+                    <DockPanel>
+                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Classes="heading" Text="OpenVPN profilleri" />
+                                <TextBlock Classes="muted" Margin="0,4,0,8"
+                                           Text="Sunucunuzdan aldığınız .ovpn dosyasını içe aktarın. Sertifika ve anahtarlar dosyanın içinde gömülü olmalı." />
+                            </StackPanel>
+                            <Button Grid.Column="1" VerticalAlignment="Top" Content="Profil içe aktar…"
+                                    Command="{Binding ImportProfileCommand}" IsEnabled="{Binding CanUseService}" />
+                        </Grid>
+
+                        <ScrollViewer>
+                            <ItemsControl ItemsSource="{Binding Profiles}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ProfileItem">
+                                        <Grid ColumnDefinitions="*,Auto" Margin="0,6">
+                                            <StackPanel>
+                                                <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
+                                                <TextBlock Classes="muted" FontSize="12" Text="{Binding Server}" />
+                                                <TextBlock Classes="muted" FontSize="12" Text="{Binding Credentials}" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" VerticalAlignment="Center" Content="Sil"
+                                                    Command="{Binding DeleteCommand}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+            </TabItem>
+
+            <TabItem Header="Günlük">
+                <TextBox Margin="0,12,0,0" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                         FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
+                         Text="{Binding LogText}" />
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

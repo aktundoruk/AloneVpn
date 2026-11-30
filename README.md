@@ -7,7 +7,8 @@ Yalnızca seçtiğin uygulamaların trafiğini tünele sokan OpenVPN istemcisi. 
 | Platform | Durum |
 |---|---|
 | Linux | Çalışıyor (network namespace). Sahte bir OpenVPN ile uçtan uca test edildi; gerçek bir sunucuya karşı henüz denenmedi. |
-| Windows | Yazıldı: tünel + yerel SOCKS5 proxy + ProxiFyre ile uygulama yönlendirme. Parçalar ayrı ayrı test edildi (SOCKS5 yerel testlerle); gerçek sunucu ve Discord ile uçtan uca henüz denenmedi. |
+| Windows | Komut satırı sürümü gerçek sunucu ve Discord ile denendi, çalışıyor. Masaüstü uygulaması ve arka plan servisi yazıldı; servis, arayüz ve aralarındaki iletişim denendi, ama servis üzerinden gerçek bağlantı henüz denenmedi. |
+| macOS | Henüz yok. Arayüz macOS'ta da çalışır, ama uygulama bazlı yönlendirme Network Extension (Swift, Apple geliştirici hesabı) gerektiriyor. |
 
 ## Linux'ta kullanım
 
@@ -63,7 +64,27 @@ Namespace'te tünelden başka çıkış olmadığı için ayrı bir kill-switch 
 - Profilde `user`/`group` ile yetki düşürme varsa, yeniden bağlanmada kanca çalışamaz.
 - `run`, masaüstü oturum değişkenlerini korumak için `sudo -E` kullanır; sudoers ayarın buna izin vermelidir.
 
-## Windows'ta kullanım
+## Masaüstü uygulaması (Windows)
+
+İki program birlikte çalışır:
+
+- **`alonevpn.exe`** arka plan servisi olarak tüneli, proxy'yi ve yönlendirmeyi yönetir. Yönetici onayı yalnızca kurulurken bir kez gerekir.
+- **`AloneVpnApp.exe`** pencere uygulamasıdır; yetkisiz çalışır ve servise komut gönderir.
+
+Uygulamada: `.ovpn` profili içe aktarma, kullanıcı adı/parola (Windows DPAPI ile şifreli saklanır, düz metin dosya yok), bağlan/kes, tünele alınacak programları çalışanlar arasından ya da dosyadan seçme ve günlük.
+
+```powershell
+scripts\publish-windows.ps1          # artifacts\app-win-x64 klasörünü üretir
+artifacts\app-win-x64\AloneVpnApp.exe
+```
+
+İlk açılışta "Servisi kur ve başlat" düğmesi servisi `C:\Program Files\AloneVpn` altına kurar. Elle: yönetici terminalinde `alonevpn service install` / `alonevpn service uninstall`.
+
+Servis, kullanıcının verdiği profili tam yetkiyle çalıştırdığı için profil her kullanımda bir izin listesinden geçirilir: betik çalıştıran (`up`, `down`, `plugin` …), dosya yazan (`log`, `status` …) ve tanınmayan tüm satırlar atılır. Bağlantı OpenVPN'in yönetim arayüzü üzerinden yürütülür; parola hiçbir dosyaya ya da komut satırına yazılmaz.
+
+Komut satırından aynı servisle konuşmak için: `alonevpn ctl status | profiles | import <ad> <dosya> | connect <id> | disconnect | apps | log`.
+
+## Windows'ta kullanım (komut satırı)
 
 Gerekenler:
 

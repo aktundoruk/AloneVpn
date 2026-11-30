@@ -61,6 +61,12 @@ internal static class CommandRouter
                         return WindowsState.Down();
                     throw Unsupported();
                 }
+                case "service":
+                    if (OperatingSystem.IsWindows())
+                        return Service.ServiceCommand.Run(rest);
+                    throw new UserError("the background service exists only on Windows so far");
+                case "ctl":
+                    return CtlCommand.Run(rest);
                 case "hook-up":
                     if (OperatingSystem.IsLinux())
                         return NamespaceHook.Up(rest);
@@ -106,6 +112,10 @@ internal static class CommandRouter
               alonevpn status [--config <config.json>]
               alonevpn down [--config <config.json>]
               alonevpn version
+
+            Background service (Windows; what the desktop app talks to):
+              alonevpn service install | uninstall | run
+              alonevpn ctl status | profiles | import <name> <file.ovpn> | connect <id> | disconnect | apps | log
             """);
     }
 }

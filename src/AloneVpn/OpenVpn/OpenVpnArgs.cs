@@ -62,6 +62,28 @@ internal static class OpenVpnArgs
         return args;
     }
 
+    /// <summary>
+    /// Arguments used by the background service. Same routing as
+    /// <see cref="ForWindows"/>, but OpenVPN is driven through its management
+    /// interface instead of hooks and a console: it starts paused, reports
+    /// state changes there, and asks there for credentials. No script runs,
+    /// so the default script-security level is enough.
+    /// </summary>
+    public static List<string> ForWindowsService(
+        string configPath, string adapter, int routeMetric, int managementPort, string managementPasswordFile) =>
+    [
+        "--config", configPath,
+        "--disable-dco",
+        "--dev-node", adapter,
+        "--route-nopull",
+        "--route", "0.0.0.0", "0.0.0.0", "vpn_gateway", routeMetric.ToString(),
+        "--management", "127.0.0.1", managementPort.ToString(), managementPasswordFile,
+        "--management-hold",
+        "--management-query-passwords",
+        "--auth-retry", "none", // a rejected password ends the attempt instead of retrying forever
+        "--verb", "3",
+    ];
+
     private static void AddAuthFile(List<string> args, string? authFile)
     {
         if (authFile is not null)

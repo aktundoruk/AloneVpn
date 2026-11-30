@@ -13,6 +13,12 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AloneVpn.Tests" />
+    <ProjectReference Include="..\AloneVpn.Ipc\AloneVpn.Ipc.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="11.0.0" />
   </ItemGroup>
 
 </Project>
