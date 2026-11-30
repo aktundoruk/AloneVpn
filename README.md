@@ -6,11 +6,28 @@ Yalnızca seçtiğin uygulamaların trafiğini tünele sokan OpenVPN istemcisi. 
 
 | Platform | Durum |
 |---|---|
-| Linux | Çalışıyor (network namespace). Sahte bir OpenVPN ile uçtan uca test edildi; gerçek bir sunucuya karşı henüz denenmedi. |
-| Windows | Komut satırı sürümü gerçek sunucu ve Discord ile denendi, çalışıyor. Masaüstü uygulaması ve arka plan servisi yazıldı; servis, arayüz ve aralarındaki iletişim denendi, ama servis üzerinden gerçek bağlantı henüz denenmedi. |
+| Windows | Masaüstü uygulaması ve arka plan servisi gerçek sunucu ve Discord ile denendi, çalışıyor. |
+| Linux | Servis, masaüstü uygulaması ve komut satırı yazıldı. WSL'de sahte bir OpenVPN ve gerçek systemd ile uçtan uca test edildi; gerçek bir OpenVPN sunucusuna ve gerçek bir masaüstüne karşı henüz denenmedi. |
 | macOS | Henüz yok. Arayüz macOS'ta da çalışır, ama uygulama bazlı yönlendirme Network Extension (Swift, Apple geliştirici hesabı) gerektiriyor. |
 
-## Linux'ta kullanım
+## Masaüstü uygulaması (Linux)
+
+Gerekenler: `openvpn`, `iproute2`, `setpriv` (util-linux), systemd; arayüz için X11 kitaplıkları `libice6` ve `libsm6` (masaüstü dağıtımlarında kurulu gelir).
+
+```sh
+# Derleme (Windows ya da Linux'ta): artifacts/app-linux-x64 klasörünü üretir
+dotnet publish src/AloneVpn -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o artifacts/app-linux-x64
+dotnet publish src/AloneVpn.App -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/app-linux-x64
+
+sudo ./alonevpn service install   # systemd servisi; bir kez
+./AloneVpnApp                     # pencere uygulaması, normal kullanıcı olarak
+```
+
+Windows'tan farkı: Linux'ta bir program, tünelin içinde **başlatılırsa** VPN'i kullanır. Uygulamalar sekmesinde yüklü masaüstü uygulamaları listelenir; listeye eklediğin programı "Tünelde başlat" ile açarsın. Program zaten açıksa (ör. Discord tek kopya çalışır) önce kapatılmalıdır. Komut satırından aynısı: `alonevpn ctl launch discord`.
+
+Program seni çağıran kullanıcı olarak, masaüstü oturumunun ortam değişkenleriyle çalışır; servis ortamı root yetkili hiçbir sürece vermez. Kayıtlı parolalar yalnızca root'un okuyabildiği `/var/lib/alonevpn` altında durur (Linux'ta sistem servisleri için DPAPI benzeri bir şifreli depo yok).
+
+## Linux'ta kullanım (komut satırı, servissiz)
 
 Gerekenler: `openvpn`, `iproute2`, `sudo`, `setpriv` (util-linux) ve bir `.ovpn` profili.
 

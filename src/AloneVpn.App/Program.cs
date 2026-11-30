@@ -13,6 +13,9 @@ sealed class Program
         .StartWithClassicDesktopLifetime(args);
 
     // Avalonia configuration, don't remove; also used by visual designer.
+    // Note for Linux: Avalonia 12 loads libICE and libSM unconditionally (its
+    // EnableSessionManagement option does not prevent that), so they are a
+    // prerequisite there: packages libice6 and libsm6 on Debian/Ubuntu.
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()

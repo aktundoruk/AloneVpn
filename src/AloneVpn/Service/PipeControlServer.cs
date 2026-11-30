@@ -18,13 +18,14 @@ namespace AloneVpn.Service;
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class PipeControlServer(
-    ControlDispatcher dispatcher, LogBuffer log, string pipeName = Protocol.PipeName, TimeSpan? requestTimeout = null)
+    ControlDispatcher dispatcher, LogBuffer log, string? pipeName = null, TimeSpan? requestTimeout = null)
     : IDisposable
 {
     private const int Acceptors = 2;
     private const int MaxConcurrentClients = 32;
     private static readonly TimeSpan Linger = TimeSpan.FromSeconds(5);
 
+    private readonly string _pipeName = pipeName ?? Protocol.PipeName;
     private readonly TimeSpan _requestTimeout = requestTimeout ?? TimeSpan.FromSeconds(5);
     private readonly CancellationTokenSource _stopping = new();
     private readonly SemaphoreSlim _clients = new(MaxConcurrentClients);
@@ -58,7 +59,7 @@ internal sealed class PipeControlServer(
             WindowsIdentity.GetCurrent().User!, PipeAccessRights.FullControl, AccessControlType.Allow));
 
         return NamedPipeServerStreamAcl.Create(
-            pipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
+            _pipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, security);
     }
 

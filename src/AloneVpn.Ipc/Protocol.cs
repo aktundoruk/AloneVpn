@@ -11,7 +11,11 @@ namespace AloneVpn.Ipc;
 public static class Protocol
 {
     /// <summary>Windows named pipe the service listens on.</summary>
-    public const string PipeName = "AloneVpn.Control";
+    public const string DefaultPipeName = "AloneVpn.Control";
+
+    /// <summary>The pipe in use; ALONEVPN_PIPE points tests at a service of their own.</summary>
+    public static string PipeName =>
+        Environment.GetEnvironmentVariable("ALONEVPN_PIPE") is { Length: > 0 } name ? name : DefaultPipeName;
 
     /// <summary>Unix domain socket the service listens on (Linux, macOS).</summary>
     public const string DefaultSocketPath = "/run/alonevpn/control.sock";

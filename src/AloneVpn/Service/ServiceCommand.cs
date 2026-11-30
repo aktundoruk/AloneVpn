@@ -31,7 +31,15 @@ internal sealed class ServiceRuntime : IDisposable
             var store = new ServiceStore(data, new DpapiProtector());
             var engine = new TunnelEngine(store, log, new WindowsTunnelPlatform(store, log, new WindowsConfig()), runDirectory);
             var server = new PipeControlServer(new ControlDispatcher(engine, store, log), log);
-            server.Start();
+            try
+            {
+                server.Start();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // The pipe exists and belongs to someone else: usually the installed service.
+                throw new UserError("the control pipe is already in use; is the AloneVpn service already running?");
+            }
             log.Add("AloneVpn servisi başladı");
             return new ServiceRuntime(engine, server);
         }

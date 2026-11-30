@@ -31,7 +31,7 @@ public partial class MainViewModel : ViewModelBase
 
     public ObservableCollection<ProfileItem> Profiles { get; } = [];
     public ObservableCollection<TunnelledApp> Apps { get; } = [];
-    public ObservableCollection<RunningApp> RunningApps { get; } = [];
+    public ObservableCollection<AvailableApp> RunningApps { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusTitle), nameof(StatusDetail), nameof(CanUseService))]
@@ -81,7 +81,7 @@ public partial class MainViewModel : ViewModelBase
         ? "Parola kayıtlı. Değiştirmek için yenisini yazın."
         : "Parola bu bilgisayarda şifreli olarak saklanır.";
 
-    public string ProxyHint => Status is null
+    public string ProxyHint => Status is null or { SocksPort: 0 }
         ? ""
         : $"Proxy ayarı olan programlar doğrudan socks5://127.0.0.1:{Status.SocksPort} adresini kullanabilir.";
 
@@ -514,25 +514,94 @@ public partial class MainViewModel : ViewModelBase
     {
         Apps.Clear();
         foreach (var app in apps.Apps)
-            Apps.Add(new TunnelledApp(app, RemoveAppAsync));
-        _ = RefreshRunningAppsAsync(); // what is tunnelled is no longer offered, and the reverse
+            Apps.Add(new TunnelledApp(app, LaunchesApps, RemoveAppAsync, LaunchAppAsync));
+        _ = RefreshRunningAppsAsync(); // what is on the list is no longer offered, and the reverse
     }
+
+    // ---- how programs get into the tunnel differs by system ----------------
+
+    /// <summary>True on Linux: a program is in the tunnel only when started from here.</summary>
+    public bool LaunchesApps => Status?.LaunchesApps == true;
+
+    public string AppsHeading => LaunchesApps ? "Tünelde açılacak uygulamalar" : "Tünelden geçen uygulamalar";
+
+    public string AppsDescription => LaunchesApps
+        ? "Bir programın VPN'i kullanması için buradan başlatılması gerekir. Program zaten açıksa önce kapatın."
+        : "Bu listedekiler VPN'i kullanır. Diğer her şey normal bağlantınızdan gider.";
+
+    public string AvailableHeading => LaunchesApps ? "Yüklü uygulamalar" : "Çalışan uygulamalar";
+
+    public string AvailableDescription => LaunchesApps
+        ? "Bu bilgisayarda kurulu masaüstü uygulamaları."
+        : "Şu an penceresi açık olan programlar.";
+
+    public string AvailableEmptyText => LaunchesApps
+        ? "Menüde görünen kurulu bir uygulama bulunamadı. Komutu soldaki kutuya yazarak ekleyebilirsiniz."
+        : "Penceresi açık bir program bulunamadı.";
+
+    public string TypedAppHint => LaunchesApps
+        ? "Komutu yazarak ekleyin (ör. discord):"
+        : "Program adını yazarak ekleyin (ör. Discord.exe):";
+
+    public bool CanBrowseForApp => !LaunchesApps;
+
+    private bool _shownLaunchesApps;
+
+    partial void OnStatusChanged(StatusDto? value)
+    {
+        if (LaunchesApps == _shownLaunchesApps)
+            return;
+
+        // The first answer from the service tells which kind of system this is.
+        _shownLaunchesApps = LaunchesApps;
+        foreach (var name in new[]
+                 {
+                     nameof(LaunchesApps), nameof(AppsHeading), nameof(AppsDescription), nameof(AvailableHeading),
+                     nameof(AvailableDescription), nameof(AvailableEmptyText), nameof(TypedAppHint),
+                     nameof(CanBrowseForApp),
+                 })
+            OnPropertyChanged(name);
+        ShowApps(new AppsDto(Apps.Select(a => a.Name).ToList()));
+    }
+
+    private Task LaunchAppAsync(string commandLine) => GuardAsync(async () =>
+    {
+        var command = DesktopApps.SplitCommandLine(commandLine);
+        if (command.Count == 0)
+            return;
+
+        // The program needs our environment to find the desktop session (display, audio, D-Bus).
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
+            if (entry is { Key: string name, Value: string value })
+                environment[name] = value;
+
+        Status = await _client.CallAsync<StatusDto>(Methods.Launch, new LaunchRequest(
+            command, environment, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+        Notice = $"'{command[0]}' tünelde başlatıldı.";
+    });
 
     [RelayCommand]
     private async Task RefreshRunningAppsAsync()
     {
-        var found = await Task.Run(FindRunningApps);
-        var tunnelled = Apps.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var launches = LaunchesApps;
+        var found = await Task.Run(() => launches ? FindInstalledApps() : FindRunningApps());
+        var listed = Apps.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         RunningApps.Clear();
-        foreach (var (executable, title) in found)
-            if (!tunnelled.Contains(executable))
-                RunningApps.Add(new RunningApp(executable, title, AddAppAsync));
+        foreach (var (title, detail, entry) in found)
+            if (!listed.Contains(entry))
+                RunningApps.Add(new AvailableApp(title, detail, entry, launches ? "Listeye ekle" : "Tünele al", AddAppAsync));
     }
 
-    /// <summary>Programs that currently show a window, one entry per executable name.</summary>
-    private static List<(string Executable, string Title)> FindRunningApps()
+    /// <summary>Linux: the applications the desktop menu knows; the list entry is the command that starts one.</summary>
+    private static List<(string Title, string Detail, string Entry)> FindInstalledApps() =>
+        DesktopApps.Installed().Select(app => (app.Name, app.CommandLine, app.CommandLine)).ToList();
+
+    /// <summary>Windows: programs that currently show a window, one entry per executable name.</summary>
+    private static List<(string Title, string Detail, string Entry)> FindRunningApps()
     {
         var own = Environment.ProcessId;
+        var ownName = Process.GetCurrentProcess().ProcessName; // another window of this app
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var process in Process.GetProcesses())
         {
@@ -540,7 +609,8 @@ public partial class MainViewModel : ViewModelBase
             {
                 try
                 {
-                    if (process.Id == own || string.IsNullOrWhiteSpace(process.MainWindowTitle))
+                    if (process.Id == own || process.ProcessName == ownName
+                        || string.IsNullOrWhiteSpace(process.MainWindowTitle))
                         continue;
                     var executable = OperatingSystem.IsWindows() ? process.ProcessName + ".exe" : process.ProcessName;
                     result.TryAdd(executable, process.MainWindowTitle);
@@ -552,10 +622,11 @@ public partial class MainViewModel : ViewModelBase
             }
         }
 
-        return result.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase).Select(p => (p.Key, p.Value)).ToList();
+        return result.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(p => (p.Key, p.Value, p.Key)).ToList();
     }
 
-    /// <summary>Installs and starts the background service; Windows asks for administrator approval once.</summary>
+    /// <summary>Installs and starts the background service; the system asks for administrator approval once.</summary>
     [RelayCommand]
     private Task InstallServiceAsync() => GuardAsync(async () =>
     {
@@ -566,20 +637,49 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                using var process = Process.Start(new ProcessStartInfo(cli, "service install")
+                {
+                    UseShellExecute = true,
+                    Verb = "runas",
+                    WindowStyle = ProcessWindowStyle.Hidden,
+                });
+                if (process is not null)
+                    await process.WaitForExitAsync();
+            }
+            catch (Win32Exception e) when (e.NativeErrorCode == 1223)
+            {
+                Error = "Yönetici onayı verilmedi; servis kurulmadı.";
+            }
+
+            return;
+        }
+
+        // Linux: pkexec shows the desktop's own password dialog.
+        var manual = $"Servisi kurmak için terminalde şunu çalıştırın: sudo \"{cli}\" service install";
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(cli, "service install")
+            var psi = new ProcessStartInfo("pkexec") { UseShellExecute = false };
+            psi.ArgumentList.Add(cli);
+            psi.ArgumentList.Add("service");
+            psi.ArgumentList.Add("install");
+            using var process = Process.Start(psi);
+            if (process is null)
             {
-                UseShellExecute = true,
-                Verb = "runas",
-                WindowStyle = ProcessWindowStyle.Hidden,
-            });
-            if (process is not null)
-                await process.WaitForExitAsync();
+                Error = manual;
+                return;
+            }
+
+            await process.WaitForExitAsync();
+            if (process.ExitCode != 0)
+                Error = $"Servis kurulamadı (pkexec çıkış kodu {process.ExitCode}). {manual}";
         }
-        catch (Win32Exception e) when (e.NativeErrorCode == 1223)
+        catch (Win32Exception)
         {
-            Error = "Yönetici onayı verilmedi; servis kurulmadı.";
+            Error = manual; // pkexec is not installed
         }
     });
 }

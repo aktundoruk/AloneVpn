@@ -29,17 +29,25 @@ public sealed class ProfileItem
     public override string ToString() => Name;
 }
 
-/// <summary>A program whose traffic goes through the tunnel.</summary>
-public sealed class TunnelledApp(string name, Func<string, Task> remove)
+/// <summary>
+/// A program on the tunnel list. On Windows its traffic is redirected
+/// wherever it runs; on Linux it has to be started from here to be in the
+/// tunnel, which is what <see cref="LaunchCommand"/> does.
+/// </summary>
+public sealed class TunnelledApp(string name, bool canLaunch, Func<string, Task> remove, Func<string, Task> launch)
 {
     public string Name { get; } = name;
+    public bool CanLaunch { get; } = canLaunch;
     public IAsyncRelayCommand RemoveCommand { get; } = new AsyncRelayCommand(() => remove(name));
+    public IAsyncRelayCommand LaunchCommand { get; } = new AsyncRelayCommand(() => launch(name));
 }
 
-/// <summary>A program that is running now and could be added to the tunnel.</summary>
-public sealed class RunningApp(string executable, string title, Func<string, Task> add)
+/// <summary>A program that could be added to the tunnel list: running now (Windows) or installed (Linux).</summary>
+/// <param name="entry">What is added to the list: an executable name, or a command line.</param>
+public sealed class AvailableApp(string title, string detail, string entry, string buttonText, Func<string, Task> add)
 {
-    public string Executable { get; } = executable;
     public string Title { get; } = title;
-    public IAsyncRelayCommand AddCommand { get; } = new AsyncRelayCommand(() => add(executable));
+    public string Detail { get; } = detail;
+    public string ButtonText { get; } = buttonText;
+    public IAsyncRelayCommand AddCommand { get; } = new AsyncRelayCommand(() => add(entry));
 }
