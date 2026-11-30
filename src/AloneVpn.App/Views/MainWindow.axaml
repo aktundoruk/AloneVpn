@@ -185,14 +185,144 @@
 
             <TabItem Header="Profiller">
                 <Border Classes="card" Margin="0,12,0,0">
-                    <DockPanel>
-                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto">
+                    <Panel>
+
+                    <!-- Creating a profile by hand -->
+                    <DockPanel IsVisible="{Binding IsCreatingProfile}">
+                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Classes="heading" Text="Yeni profil" />
+                                <TextBlock Classes="muted" Margin="0,4,0,0"
+                                           Text="Sunucu bilgilerini elle girin. Sertifika ve anahtarları yapıştırabilir ya da dosyadan yükleyebilirsiniz." />
+                            </StackPanel>
+                            <Button Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0" Content="Vazgeç"
+                                    Command="{Binding CancelNewProfileCommand}" />
+                            <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content="Profili kaydet"
+                                    Command="{Binding SaveNewProfileCommand}" IsEnabled="{Binding CanUseService}" />
+                        </Grid>
+
+                        <ScrollViewer>
+                            <StackPanel Spacing="10" Margin="0,0,16,0">
+                                <StackPanel.Styles>
+                                    <Style Selector="TextBlock.label">
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                    </Style>
+                                    <Style Selector="TextBox.pem">
+                                        <Setter Property="AcceptsReturn" Value="True" />
+                                        <Setter Property="TextWrapping" Value="NoWrap" />
+                                        <Setter Property="Height" Value="84" />
+                                        <Setter Property="FontSize" Value="11" />
+                                        <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,monospace" />
+                                    </Style>
+                                </StackPanel.Styles>
+
+                                <Grid ColumnDefinitions="160,*">
+                                    <TextBlock Classes="label" Text="Profil adı" />
+                                    <TextBox Grid.Column="1" Text="{Binding NewName}" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="160,*,Auto,90,Auto,110">
+                                    <TextBlock Classes="label" Text="Sunucu adresi" />
+                                    <TextBox Grid.Column="1" Text="{Binding NewHost}" />
+                                    <TextBlock Grid.Column="2" Classes="label" Margin="12,0,8,0" Text="Port" />
+                                    <TextBox Grid.Column="3" Text="{Binding NewPort}" />
+                                    <TextBlock Grid.Column="4" Classes="label" Margin="12,0,8,0" Text="Protokol" />
+                                    <ComboBox Grid.Column="5" HorizontalAlignment="Stretch"
+                                              SelectedIndex="{Binding NewProtocolIndex}">
+                                        <ComboBoxItem Content="UDP" />
+                                        <ComboBoxItem Content="TCP" />
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="160,*">
+                                    <TextBlock Classes="label" Text="Giriş" />
+                                    <CheckBox Grid.Column="1" IsChecked="{Binding NewNeedsCredentials}"
+                                              Content="Sunucu kullanıcı adı ve parola istiyor" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="160,*,Auto,*" IsVisible="{Binding NewNeedsCredentials}">
+                                    <TextBlock Classes="label" Text="Kullanıcı adı" />
+                                    <TextBox Grid.Column="1" Text="{Binding NewUsername}" />
+                                    <TextBlock Grid.Column="2" Classes="label" Margin="12,0,8,0" Text="Parola" />
+                                    <TextBox Grid.Column="3" PasswordChar="•" Text="{Binding NewPassword}" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="160,*,Auto">
+                                    <StackPanel VerticalAlignment="Top">
+                                        <TextBlock Text="CA sertifikası" />
+                                        <TextBlock Classes="muted" FontSize="12" Text="zorunlu" />
+                                    </StackPanel>
+                                    <TextBox Grid.Column="1" Classes="pem" Text="{Binding NewCa}" />
+                                    <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content="Dosyadan…"
+                                            Command="{Binding LoadFileCommand}" CommandParameter="ca" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="160,*,Auto">
+                                    <StackPanel VerticalAlignment="Top">
+                                        <TextBlock Text="İstemci sertifikası" />
+                                        <TextBlock Classes="muted" FontSize="12" Text="sunucu istiyorsa" />
+                                    </StackPanel>
+                                    <TextBox Grid.Column="1" Classes="pem" Text="{Binding NewCertificate}" />
+                                    <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content="Dosyadan…"
+                                            Command="{Binding LoadFileCommand}" CommandParameter="cert" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="160,*,Auto">
+                                    <StackPanel VerticalAlignment="Top">
+                                        <TextBlock Text="İstemci anahtarı" />
+                                        <TextBlock Classes="muted" FontSize="12" Text="sertifikayla birlikte" />
+                                    </StackPanel>
+                                    <TextBox Grid.Column="1" Classes="pem" Text="{Binding NewPrivateKey}" />
+                                    <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content="Dosyadan…"
+                                            Command="{Binding LoadFileCommand}" CommandParameter="key" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="160,220,*">
+                                    <TextBlock Classes="label" Text="TLS anahtarı" />
+                                    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                                              SelectedIndex="{Binding NewTlsModeIndex}">
+                                        <ComboBoxItem Content="Yok" />
+                                        <ComboBoxItem Content="tls-auth" />
+                                        <ComboBoxItem Content="tls-crypt" />
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="160,*,Auto" IsVisible="{Binding NewUsesTlsKey}">
+                                    <TextBlock VerticalAlignment="Top" Text="Anahtar içeriği" />
+                                    <TextBox Grid.Column="1" Classes="pem" Text="{Binding NewTlsKey}" />
+                                    <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content="Dosyadan…"
+                                            Command="{Binding LoadFileCommand}" CommandParameter="tls" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="160,220,*">
+                                    <TextBlock Classes="label" Text="Şifreleme" />
+                                    <TextBox Grid.Column="1" Text="{Binding NewCipher}" />
+                                    <TextBlock Grid.Column="2" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0"
+                                               Text="Çoğu sunucuda boş bırakın. Eski sunucular için ör. AES-256-CBC." />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="160,*">
+                                    <StackPanel VerticalAlignment="Top">
+                                        <TextBlock Text="Ek ayar satırları" />
+                                        <TextBlock Classes="muted" FontSize="12" Text="isteğe bağlı" />
+                                    </StackPanel>
+                                    <TextBox Grid.Column="1" Classes="pem" Height="60" Text="{Binding NewExtraLines}" />
+                                </Grid>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+
+                    <!-- The list of profiles -->
+                    <DockPanel IsVisible="{Binding ShowProfileList}">
+                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto">
                             <StackPanel>
                                 <TextBlock Classes="heading" Text="OpenVPN profilleri" />
                                 <TextBlock Classes="muted" Margin="0,4,0,8"
-                                           Text="Sunucunuzdan aldığınız .ovpn dosyasını içe aktarın. Sertifika ve anahtarlar dosyanın içinde gömülü olmalı." />
+                                           Text="Sunucu bilgilerini elle girerek yeni bir profil oluşturun ya da hazır bir .ovpn dosyasını içe aktarın." />
                             </StackPanel>
-                            <Button Grid.Column="1" VerticalAlignment="Top" Content="Profil içe aktar…"
+                            <Button Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0" Content="Yeni profil…"
+                                    Command="{Binding StartNewProfileCommand}" IsEnabled="{Binding CanUseService}" />
+                            <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content="Dosyadan içe aktar…"
                                     Command="{Binding ImportProfileCommand}" IsEnabled="{Binding CanUseService}" />
                         </Grid>
 
@@ -214,6 +344,8 @@
                             </ItemsControl>
                         </ScrollViewer>
                     </DockPanel>
+
+                    </Panel>
                 </Border>
             </TabItem>
 

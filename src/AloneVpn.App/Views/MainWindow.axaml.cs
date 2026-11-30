@@ -36,6 +36,31 @@ public partial class MainWindow : Window
         return (Path.GetFileNameWithoutExtension(files[0].Name), await reader.ReadToEndAsync());
     }
 
+    /// <summary>Lets the user choose a certificate or key file; returns its text.</summary>
+    public async Task<string?> PickTextFileAsync(string title)
+    {
+        const int maxBytes = 256 * 1024; // certificates and keys are a few kilobytes
+
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Sertifika ve anahtarlar") { Patterns = ["*.crt", "*.pem", "*.key", "*.cer", "*.txt"] },
+                FilePickerFileTypes.All,
+            ],
+        });
+        if (files.Count == 0)
+            return null;
+
+        await using var stream = await files[0].OpenReadAsync();
+        var buffer = new char[maxBytes];
+        using var reader = new StreamReader(stream);
+        var read = await reader.ReadBlockAsync(buffer, 0, buffer.Length);
+        return new string(buffer, 0, read);
+    }
+
     /// <summary>Lets the user choose a program; returns its file name (e.g. "Discord.exe").</summary>
     public async Task<string?> PickExecutableAsync()
     {

@@ -201,28 +201,6 @@ public class ManagementProtocolTests
 
 public class ServiceStoreTests : IDisposable
 {
-    /// <summary>Reversible stand-in for DPAPI: enough to tell "protected" from "clear".</summary>
-    private sealed class FakeProtector : ISecretProtector
-    {
-        public byte[] Protect(byte[] secret) => secret.Select(b => (byte)(b ^ 0x5A)).Reverse().ToArray();
-        public byte[]? Unprotect(byte[] stored) => stored.Reverse().Select(b => (byte)(b ^ 0x5A)).ToArray();
-    }
-
-    private sealed class FakeTunnel : ITunnelController
-    {
-        public TunnelPhase Phase = TunnelPhase.Disconnected;
-        public string? ProfileId;
-        public int AppsChangedCalls;
-        public string? ConnectedTo;
-
-        public StatusDto Status() =>
-            new(Phase, ProfileId, null, null, null, null, 1080, true, true, false, "test");
-
-        public void Connect(string profileId) => ConnectedTo = profileId;
-        public void Disconnect() => Phase = TunnelPhase.Disconnected;
-        public void AppsChanged() => AppsChangedCalls++;
-    }
-
     private const string Profile = "client\nremote vpn.example.net 1194 udp\nauth-user-pass\n";
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "alonevpn-test-" + Guid.NewGuid().ToString("N"));
     private readonly ServiceStore _store;

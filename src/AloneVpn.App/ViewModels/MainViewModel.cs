@@ -257,6 +257,128 @@ public partial class MainViewModel : ViewModelBase
               + string.Join("; ", result.RemovedDirectives);
     });
 
+    // ---- creating a profile by hand ------------------------------------
+
+    /// <summary>Asks the user for a text file (a certificate or key); returns its content. Set by the window.</summary>
+    public Func<string, Task<string?>>? PickTextFile { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowProfileList))]
+    private bool _isCreatingProfile;
+
+    public bool ShowProfileList => !IsCreatingProfile;
+
+    [ObservableProperty] private string _newName = "";
+    [ObservableProperty] private string _newHost = "";
+    [ObservableProperty] private string _newPort = "1194";
+    [ObservableProperty] private int _newProtocolIndex;
+    [ObservableProperty] private bool _newNeedsCredentials = true;
+    [ObservableProperty] private string _newUsername = "";
+    [ObservableProperty] private string _newPassword = "";
+    [ObservableProperty] private string _newCa = "";
+    [ObservableProperty] private string _newCertificate = "";
+    [ObservableProperty] private string _newPrivateKey = "";
+    [ObservableProperty] private string _newTlsKey = "";
+    [ObservableProperty] private string _newCipher = "";
+    [ObservableProperty] private string _newExtraLines = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NewUsesTlsKey))]
+    private int _newTlsModeIndex;
+
+    public bool NewUsesTlsKey => NewTlsModeIndex != 0;
+
+    [RelayCommand]
+    private void StartNewProfile()
+    {
+        Error = "";
+        Notice = "";
+        NewName = NewHost = NewUsername = NewPassword = "";
+        NewCa = NewCertificate = NewPrivateKey = NewTlsKey = NewCipher = NewExtraLines = "";
+        NewPort = "1194";
+        NewProtocolIndex = 0;
+        NewTlsModeIndex = 0;
+        NewNeedsCredentials = true;
+        IsCreatingProfile = true;
+    }
+
+    [RelayCommand]
+    private void CancelNewProfile() => IsCreatingProfile = false;
+
+    /// <summary>Fills one of the certificate/key boxes from a file; <paramref name="field"/> names the box.</summary>
+    [RelayCommand]
+    private Task LoadFileAsync(string field) => GuardAsync(async () =>
+    {
+        var title = field switch
+        {
+            "ca" => "CA sertifikasını seç",
+            "cert" => "İstemci sertifikasını seç",
+            "key" => "İstemci anahtarını seç",
+            _ => "TLS anahtarını seç",
+        };
+        if (PickTextFile is null || await PickTextFile(title) is not { } content)
+            return;
+
+        switch (field)
+        {
+            case "ca": NewCa = content; break;
+            case "cert": NewCertificate = content; break;
+            case "key": NewPrivateKey = content; break;
+            default: NewTlsKey = content; break;
+        }
+    });
+
+    [RelayCommand]
+    private Task SaveNewProfileAsync() => GuardAsync(async () =>
+    {
+        var name = NewName.Trim();
+        if (name.Length == 0)
+        {
+            Error = "Profile bir ad verin.";
+            return;
+        }
+
+        if (!int.TryParse(NewPort.Trim(), out var port))
+        {
+            Error = "Port bir sayı olmalı.";
+            return;
+        }
+
+        if (NewNeedsCredentials && NewUsername.Length > 0 != NewPassword.Length > 0)
+        {
+            Error = "Kullanıcı adı ve parolayı birlikte girin ya da ikisini de boş bırakın.";
+            return;
+        }
+
+        string content;
+        try
+        {
+            content = ProfileBuilder.Build(new ManualProfile(
+                NewHost, port, Tcp: NewProtocolIndex == 1, NewNeedsCredentials,
+                NewCa, NewCertificate, NewPrivateKey,
+                (TlsKeyMode)NewTlsModeIndex, NewTlsKey, NewCipher, NewExtraLines));
+        }
+        catch (ProfileInputException e)
+        {
+            Error = e.Message;
+            return;
+        }
+
+        var result = await _client.CallAsync<ImportProfileResult>(
+            Methods.ImportProfile, new ImportProfileRequest(name, content));
+        if (NewNeedsCredentials && NewPassword.Length > 0)
+            await _client.CallAsync(Methods.SetCredentials,
+                new CredentialsRequest(result.Profile.Id, NewUsername, NewPassword));
+
+        NewPassword = "";
+        await LoadProfilesAsync(result.Profile.Id);
+        IsCreatingProfile = false;
+        Notice = result.RemovedDirectives.Count == 0
+            ? $"'{result.Profile.Name}' profili oluşturuldu."
+            : $"'{result.Profile.Name}' profili oluşturuldu. Güvenlik nedeniyle kullanılmayacak satırlar: "
+              + string.Join("; ", result.RemovedDirectives);
+    });
+
     private Task DeleteProfileAsync(ProfileItem item) => GuardAsync(async () =>
     {
         await _client.CallAsync(Methods.DeleteProfile, new ProfileIdRequest(item.Id));

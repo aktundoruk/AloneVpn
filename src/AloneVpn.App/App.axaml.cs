@@ -22,10 +22,15 @@ public partial class App : Application
             {
                 PickProfile = window.PickProfileAsync,
                 PickExecutable = window.PickExecutableAsync,
+                PickTextFile = window.PickTextFileAsync,
             };
             window.DataContext = viewModel;
             desktop.MainWindow = window;
             viewModel.Start();
+
+            // Lets a screenshot script open the new-profile form; unused otherwise.
+            if (Environment.GetEnvironmentVariable("ALONEVPN_APP_NEWPROFILE") == "1")
+                viewModel.StartNewProfileCommand.Execute(null);
         }
 
         base.OnFrameworkInitializationCompleted();
