@@ -45,6 +45,7 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
         typeof(TunnelEngine).Assembly.GetName().Version?.ToString(3) ?? "0";
 
     private readonly Lock _gate = new();
+    private readonly TunnelMetrics _metrics = new(platform, () => DateTimeOffset.UtcNow);
     private TunnelPhase _phase = TunnelPhase.Disconnected;
     private Session? _session;
     private string? _tunnelAddress;
@@ -53,9 +54,10 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
 
     public StatusDto Status()
     {
+        StatusDto status;
         lock (_gate)
         {
-            return new StatusDto(
+            status = new StatusDto(
                 _phase, _session?.Profile.Id, _session?.Profile.Name, _tunnelAddress, _since, _lastError,
                 platform.SocksPort,
                 EngineInstalled: FindOpenVpn() is not null,
@@ -64,6 +66,12 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
                 Version,
                 platform.LaunchesApps);
         }
+
+        // Measured outside the lock (it may wait on the system), and only while
+        // there is a tunnel and somebody is asking.
+        return status.Phase == TunnelPhase.Connected
+            ? status with { Metrics = _metrics.Snapshot() }
+            : status;
     }
 
     public void Connect(string profileId)
@@ -290,6 +298,7 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
             _phase = TunnelPhase.Connected;
         }
 
+        _metrics.Reset();
         try
         {
             platform.TunnelUp(address);

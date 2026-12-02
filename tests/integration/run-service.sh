@@ -101,6 +101,12 @@ ctl connect "$id" >/dev/null
 wait_phase connected
 [ "$(field tunnelAddress)" = 10.99.0.2 ] || fail "tunnel address is $(field tunnelAddress)"
 
+step "traffic figures are reported while connected"
+sleep 1.2
+figures="$(ctl status)"
+echo "$figures" | grep -q '"bytesIn": 0' || fail "no traffic counters in the status: $figures"
+echo "$figures" | grep -q '"packetsOut"' || fail "no packet counters in the status"
+
 step "the hook ran without PATH and set up the namespace"
 ip link show dev alonetun0 >/dev/null 2>&1 && fail "tun device is still in the host namespace"
 ip -n "$NS" -4 -o addr show dev alonetun0 | grep -q 'inet 10.99.0.2/24' || fail "address missing in namespace"

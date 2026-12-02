@@ -41,6 +41,49 @@
         <Style Selector="Ellipse.dot.on">
             <Setter Property="Fill" Value="#2E9E5B" />
         </Style>
+        <Style Selector="Border.statusBadge">
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="CornerRadius" Value="22" />
+            <Setter Property="Background" Value="#229AA0A6" />
+        </Style>
+        <Style Selector="Border.statusBadge.busy">
+            <Setter Property="Background" Value="#33E0A030" />
+        </Style>
+        <Style Selector="Border.statusBadge.on">
+            <Setter Property="Background" Value="#332E9E5B" />
+        </Style>
+        <Style Selector="Border.metrics">
+            <Setter Property="Padding" Value="0,14,0,0" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="BorderBrush" Value="#33808080" />
+        </Style>
+        <Style Selector="TextBlock.metricLabel">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Opacity" Value="0.7" />
+        </Style>
+        <Style Selector="TextBlock.metricValue">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.metricNote">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Opacity" Value="0.7" />
+        </Style>
+        <Style Selector="Ellipse.quality">
+            <Setter Property="Width" Value="10" />
+            <Setter Property="Height" Value="10" />
+            <Setter Property="Fill" Value="#9AA0A6" />
+        </Style>
+        <Style Selector="Ellipse.quality.good">
+            <Setter Property="Fill" Value="#2E9E5B" />
+        </Style>
+        <Style Selector="Ellipse.quality.fair">
+            <Setter Property="Fill" Value="#E0A030" />
+        </Style>
+        <Style Selector="Ellipse.quality.poor">
+            <Setter Property="Fill" Value="#D04040" />
+        </Style>
         <Style Selector="TextBlock.heading">
             <Setter Property="FontSize" Value="15" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -63,30 +106,89 @@
             </Grid>
         </Border>
 
+        <!-- Shown when the app is newer than the installed service. -->
+        <Border DockPanel.Dock="Top" Classes="warning" Margin="0,0,0,12" IsVisible="{Binding ServiceOutdated}">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
+                           Text="Arka plandaki servis eski sürümde; hız ve bağlantı bilgileri gibi yeni özellikler için güncellenmesi gerekiyor. Güncelleme sırasında bağlantı kısa süre kesilir." />
+                <Button Grid.Column="1" Margin="12,0,0,0" Content="Servisi güncelle"
+                        Command="{Binding InstallServiceCommand}" />
+            </Grid>
+        </Border>
+
         <!-- Connection -->
-        <Border DockPanel.Dock="Top" Classes="card">
-            <StackPanel Spacing="12">
+        <Border DockPanel.Dock="Top" Classes="card" Padding="20,18">
+            <StackPanel Spacing="14">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                    <Ellipse Classes="dot" Classes.on="{Binding IsConnected}" Classes.busy="{Binding IsTransitioning}"
-                             VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <Border Classes="statusBadge" Classes.on="{Binding IsConnected}"
+                            Classes.busy="{Binding IsTransitioning}" VerticalAlignment="Center" Margin="0,0,16,0">
+                        <Ellipse Classes="dot" Classes.on="{Binding IsConnected}"
+                                 Classes.busy="{Binding IsTransitioning}" />
+                    </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock FontSize="20" FontWeight="SemiBold" Text="{Binding StatusTitle}" />
+                        <TextBlock FontSize="24" FontWeight="SemiBold" Text="{Binding StatusTitle}" />
                         <TextBlock Classes="muted" Text="{Binding StatusDetail}" />
                     </StackPanel>
                     <ComboBox Grid.Column="2" Width="200" VerticalAlignment="Center" Margin="12,0"
                               ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
-                              IsEnabled="{Binding CanChooseProfile}">
+                              IsVisible="{Binding ShowServerPicker}">
                         <ComboBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:ProfileItem">
                                 <TextBlock Text="{Binding Name}" />
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <Button Grid.Column="3" MinWidth="140" Padding="16,8" VerticalAlignment="Center"
-                            HorizontalContentAlignment="Center"
-                            Content="{Binding ConnectButtonText}" Command="{Binding ToggleConnectionCommand}"
-                            IsEnabled="{Binding CanUseService}" />
+                    <Panel Grid.Column="3" VerticalAlignment="Center">
+                        <Button Classes="accent" MinWidth="160" Padding="20,11" FontSize="15" FontWeight="SemiBold"
+                                HorizontalContentAlignment="Center" IsVisible="{Binding ShowConnectButton}"
+                                Content="{Binding ConnectButtonText}" Command="{Binding ToggleConnectionCommand}" />
+                        <Button MinWidth="160" Padding="20,11" FontSize="15"
+                                HorizontalContentAlignment="Center" IsVisible="{Binding ShowDisconnectButton}"
+                                Content="{Binding ConnectButtonText}" Command="{Binding ToggleConnectionCommand}" />
+                        <Button Classes="accent" MinWidth="160" Padding="20,11" FontSize="15" FontWeight="SemiBold"
+                                HorizontalContentAlignment="Center" IsVisible="{Binding ShowAddFirstServer}"
+                                Content="VPN sunucusu ekle" Command="{Binding AddFirstServerCommand}" />
+                    </Panel>
                 </Grid>
+
+                <!-- Live figures; only while connected, and only as often as the window asks. -->
+                <Border Classes="metrics" IsVisible="{Binding ShowMetrics}">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,*,*,*,Auto">
+                            <StackPanel>
+                                <TextBlock Classes="metricLabel" Text="↓ İndirme" />
+                                <TextBlock Classes="metricValue" Text="{Binding DownSpeedText}" />
+                                <TextBlock Classes="metricNote" Text="{Binding DownTotalText}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Classes="metricLabel" Text="↑ Yükleme" />
+                                <TextBlock Classes="metricValue" Text="{Binding UpSpeedText}" />
+                                <TextBlock Classes="metricNote" Text="{Binding UpTotalText}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Classes="metricLabel" Text="Gecikme" />
+                                <TextBlock Classes="metricValue" Text="{Binding LatencyText}" />
+                                <TextBlock Classes="metricNote" Text="{Binding LossText}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3">
+                                <TextBlock Classes="metricLabel" Text="Bağlantı" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Ellipse Classes="quality" Classes.good="{Binding QualityGood}"
+                                             Classes.fair="{Binding QualityFair}" Classes.poor="{Binding QualityPoor}"
+                                             VerticalAlignment="Center" />
+                                    <TextBlock Classes="metricValue" Text="{Binding QualityText}" />
+                                </StackPanel>
+                                <TextBlock Classes="metricNote" Text="{Binding DurationText}" />
+                            </StackPanel>
+                            <Border Grid.Column="4" Width="180" Height="52" VerticalAlignment="Center" ClipToBounds="True"
+                                    ToolTip.Tip="Son bir dakikadaki indirme hızı">
+                                <Polyline Points="{Binding TrendPoints}" Stroke="#2E9E5B" StrokeThickness="1.5"
+                                          StrokeJoin="Round" />
+                            </Border>
+                        </Grid>
+                        <TextBlock Classes="metricNote" Text="{Binding PacketsText}" IsVisible="{Binding ShowPackets}" />
+                    </StackPanel>
+                </Border>
 
                 <Grid ColumnDefinitions="Auto,200,Auto,200,*" IsVisible="{Binding ShowCredentials}">
                     <TextBlock VerticalAlignment="Center" Text="Kullanıcı adı" Margin="0,0,8,0" />
@@ -110,7 +212,7 @@
                        Text="OpenVPN bulunamadı. Bağlanabilmek için OpenVPN topluluk sürümünü kurun." />
         </Border>
 
-        <TabControl x:Name="Tabs" Margin="0,12,0,0">
+        <TabControl Margin="0,12,0,0" SelectedIndex="{Binding SelectedTabIndex}">
 
             <TabItem Header="Uygulamalar">
                 <Grid ColumnDefinitions="*,12,*" Margin="0,12,0,0">
@@ -142,8 +244,12 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:TunnelledApp">
                                             <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,3">
-                                                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                                           Text="{Binding Name}" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Title}" />
+                                                    <TextBlock Classes="muted" FontSize="12" TextWrapping="NoWrap"
+                                                               TextTrimming="CharacterEllipsis" Text="{Binding Detail}"
+                                                               IsVisible="{Binding HasDetail}" />
+                                                </StackPanel>
                                                 <Button Grid.Column="1" Margin="8,0,0,0" Content="Tünelde başlat"
                                                         Command="{Binding LaunchCommand}" IsVisible="{Binding CanLaunch}" />
                                                 <Button Grid.Column="2" Margin="8,0,0,0" Content="Kaldır"
@@ -189,7 +295,7 @@
                 </Grid>
             </TabItem>
 
-            <TabItem Header="Profiller">
+            <TabItem Header="Sunucular">
                 <Border Classes="card" Margin="0,12,0,0">
                     <Panel>
 
@@ -197,16 +303,16 @@
                     <DockPanel IsVisible="{Binding IsCreatingProfile}">
                         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
                             <StackPanel>
-                                <TextBlock Classes="heading" Text="Yeni profil" />
+                                <TextBlock Classes="heading" Text="Yeni sunucu" />
                                 <TextBlock Classes="muted" Margin="0,4,0,0"
                                            Text="Sunucunuzun adresini, kullanıcı adınızı ve parolanızı girin; gerisini uygulama sunucudan alır." />
                             </StackPanel>
                             <Button Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0" Content="Vazgeç"
                                     Command="{Binding CancelNewProfileCommand}" />
                             <Panel Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0">
-                                <Button Content="Profili sunucudan al" IsVisible="{Binding IsServerMode}"
+                                <Button Classes="accent" Content="Sunucuyu ekle" IsVisible="{Binding IsServerMode}"
                                         Command="{Binding FetchFromServerCommand}" IsEnabled="{Binding CanFetch}" />
-                                <Button Content="Profili kaydet" IsVisible="{Binding IsManualMode}"
+                                <Button Classes="accent" Content="Kaydet" IsVisible="{Binding IsManualMode}"
                                         Command="{Binding SaveNewProfileCommand}" IsEnabled="{Binding CanUseService}" />
                             </Panel>
                         </Grid>
@@ -242,7 +348,7 @@
                                     </Grid>
                                     <Grid ColumnDefinitions="160,*">
                                         <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="Profil adı" />
+                                            <TextBlock Text="Görünen ad" />
                                             <TextBlock Classes="muted" FontSize="12" Text="isteğe bağlı" />
                                         </StackPanel>
                                         <TextBox Grid.Column="1" Text="{Binding NewName}" />
@@ -264,7 +370,7 @@
                                     </Border>
 
                                     <TextBlock Classes="muted"
-                                               Text="OpenVPN Access Server kullanan sunucularda çalışır (OpenVPN Connect'e adres yazarak bağlandığınız sunucular). Sunucunuz farklıysa .ovpn dosyasını içe aktarın ya da aşağıdan bilgileri elle girin." />
+                                               Text="OpenVPN Connect'e adres yazarak bağlandığınız sunucularda çalışır. Sunucunuz farklıysa elinizdeki .ovpn dosyasını kullanın ya da bilgileri elle girin." />
                                     <Button HorizontalAlignment="Left" Content="Bilgileri elle gir (gelişmiş)…"
                                             Command="{Binding UseManualModeCommand}" />
                                 </StackPanel>
@@ -273,7 +379,7 @@
                                 <StackPanel Spacing="10" IsVisible="{Binding IsManualMode}">
 
                                 <Grid ColumnDefinitions="160,*">
-                                    <TextBlock Classes="label" Text="Profil adı" />
+                                    <TextBlock Classes="label" Text="Görünen ad" />
                                     <TextBox Grid.Column="1" Text="{Binding NewName}" />
                                 </Grid>
 
@@ -374,13 +480,13 @@
                     <DockPanel IsVisible="{Binding ShowProfileList}">
                         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto">
                             <StackPanel>
-                                <TextBlock Classes="heading" Text="OpenVPN profilleri" />
+                                <TextBlock Classes="heading" Text="VPN sunucuları" />
                                 <TextBlock Classes="muted" Margin="0,4,0,8"
-                                           Text="Sunucu adresi, kullanıcı adı ve parolayla yeni bir profil oluşturun ya da hazır bir .ovpn dosyasını içe aktarın." />
+                                           Text="Bağlanacağınız VPN sunucuları. Adres, kullanıcı adı ve parola ile ekleyebilir ya da elinizdeki .ovpn dosyasını kullanabilirsiniz." />
                             </StackPanel>
-                            <Button Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0" Content="Yeni profil…"
+                            <Button Classes="accent" Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0" Content="Sunucu ekle…"
                                     Command="{Binding StartNewProfileCommand}" IsEnabled="{Binding CanUseService}" />
-                            <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content="Dosyadan içe aktar…"
+                            <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content=".ovpn dosyasından ekle…"
                                     Command="{Binding ImportProfileCommand}" IsEnabled="{Binding CanUseService}" />
                         </Grid>
 
@@ -407,10 +513,18 @@
                 </Border>
             </TabItem>
 
-            <TabItem Header="Günlük">
-                <TextBox Margin="0,12,0,0" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
-                         FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
-                         Text="{Binding LogText}" />
+            <TabItem Header="Sorun giderme">
+                <DockPanel Margin="0,12,0,0">
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                        <TextBlock Classes="muted" VerticalAlignment="Center"
+                                   Text="Bir şey çalışmıyorsa aşağıdaki kayıtlar nedenini gösterir. Yardım isterken bunları kopyalayıp gönderebilirsiniz; içlerinde parolanız bulunmaz." />
+                        <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Kayıtları kopyala"
+                                Command="{Binding CopyLogCommand}" />
+                    </Grid>
+                    <TextBox IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                             FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
+                             Text="{Binding LogText}" />
+                </DockPanel>
             </TabItem>
         </TabControl>
     </DockPanel>

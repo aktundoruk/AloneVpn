@@ -90,7 +90,26 @@ public sealed record StatusDto(
     bool RedirectorInstalled,
     bool RedirectorActive,
     string Version,
-    bool LaunchesApps = false);
+    bool LaunchesApps = false,
+    MetricsDto? Metrics = null);
+
+/// <summary>
+/// What is known about the tunnel's traffic while it is up. Totals count from
+/// the moment the tunnel came up.
+/// </summary>
+/// <param name="PacketsIn">Null where the system does not report packet counts.</param>
+/// <param name="DownBytesPerSecond">Rate over the last second or so.</param>
+/// <param name="LatencyMs">Round trip of the latest probe through the tunnel; null before the first, or when it failed.</param>
+/// <param name="LossPercent">Share of the recent probes that got no answer; null until there are enough to say.</param>
+public sealed record MetricsDto(
+    long BytesIn,
+    long BytesOut,
+    long? PacketsIn,
+    long? PacketsOut,
+    double DownBytesPerSecond,
+    double UpBytesPerSecond,
+    double? LatencyMs,
+    double? LossPercent);
 
 /// <param name="Command">Program and arguments.</param>
 /// <param name="Environment">The caller's environment; a desktop program needs it to reach the session.</param>

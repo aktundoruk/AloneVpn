@@ -62,6 +62,11 @@ internal sealed class LinuxTunnelPlatform(LogBuffer log, LinuxConfig settings) :
             log.Add(note);
     }
 
+    public TunnelCounters? ReadCounters() => LinuxMetrics.ReadCounters(settings.Namespace, settings.TunName);
+
+    public Task<double?> ProbeLatencyAsync(CancellationToken cancellation) =>
+        Task.Run(() => LinuxMetrics.Ping(settings.Namespace), cancellation);
+
     public void AppsChanged()
     {
         // The list is only a set of shortcuts here; nothing is applied to running programs.

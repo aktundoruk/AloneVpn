@@ -36,7 +36,8 @@ tests/integration/run.sh <alonevpn>               # the foreground CLI
 
 - `alonevpn service run --unprivileged` (Windows) runs everything except the tunnel without admin rights.
 - `ALONEVPN_PIPE`, `ALONEVPN_SOCKET`, `ALONEVPN_DATA_DIR` run a test service beside an installed one. Do not start a second service on the default pipe.
-- To look at the app: `ALONEVPN_APP_SNAPSHOT=<file.png>` makes it save a picture of its window after 3 s and exit; `ALONEVPN_APP_TAB=n` and `ALONEVPN_APP_NEWPROFILE=1` choose what is shown.
+- To look at the app: `ALONEVPN_APP_SNAPSHOT=<file.png>` makes it save a picture of its window after 3 s and exit; `ALONEVPN_APP_TAB=n` and `ALONEVPN_APP_NEWPROFILE=1` choose what is shown. `ALONEVPN_APP_DEMO=connected|disconnected|empty|outdated` replaces the service with made-up data (`DemoControlClient`), so any state can be looked at without a VPN or admin rights.
+- Traffic figures (`MetricsDto` in the status) are computed only when a status request arrives: counters at most once a second, a latency probe at most every ten. Nothing runs on a timer, so a closed window costs nothing. The app and the service carry the same version; when they differ the app offers to update the service.
 
 ## Things that were learned the hard way
 

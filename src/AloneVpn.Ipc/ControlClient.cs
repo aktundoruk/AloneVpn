@@ -11,7 +11,7 @@ public sealed class ServiceUnavailableException(string message, Exception? inner
 /// <summary>The service answered, and the answer is a refusal with a reason meant for the user.</summary>
 public sealed class ServiceErrorException(string message) : Exception(message);
 
-public sealed class ControlClient
+public class ControlClient
 {
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(30);
@@ -27,7 +27,7 @@ public sealed class ControlClient
             ?? throw new ServiceUnavailableException($"the service returned no data for '{method}'");
     }
 
-    public async Task<JsonElement?> CallAsync(
+    public virtual async Task<JsonElement?> CallAsync(
         string method, object? parameters = null, CancellationToken cancellation = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);

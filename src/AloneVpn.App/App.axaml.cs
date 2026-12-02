@@ -1,10 +1,12 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input.Platform;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using AloneVpn.App.ViewModels;
+using AloneVpn.Ipc;
 using AloneVpn.App.Views;
 
 namespace AloneVpn.App;
@@ -21,11 +23,13 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var window = new MainWindow();
-            var viewModel = new MainViewModel
+            var demo = Environment.GetEnvironmentVariable("ALONEVPN_APP_DEMO");
+            var viewModel = new MainViewModel(demo is { Length: > 0 } ? new DemoControlClient(demo) : new ControlClient())
             {
                 PickProfile = window.PickProfileAsync,
                 PickExecutable = window.PickExecutableAsync,
                 PickTextFile = window.PickTextFileAsync,
+                CopyText = text => window.Clipboard?.SetTextAsync(text) ?? Task.CompletedTask,
             };
             window.DataContext = viewModel;
             desktop.MainWindow = window;
@@ -40,13 +44,18 @@ public partial class App : Application
     /// <summary>
     /// Environment variables used only to check the interface after a change
     /// (see scripts/capture-window.ps1); they do nothing in normal use.
-    ///   ALONEVPN_APP_TAB=n          open on the n-th tab (also read by the window)
+    ///   ALONEVPN_APP_TAB=n          open on the n-th tab
     ///   ALONEVPN_APP_NEWPROFILE=1   open the new-profile form
     ///   ALONEVPN_APP_SNAPSHOT=path  save a picture of the window after a moment, then exit
+    ///   ALONEVPN_APP_DEMO=scenario  show made-up data instead of asking the service (see DemoControlClient)
     /// </summary>
     private static void ApplyDeveloperSwitches(
         IClassicDesktopStyleApplicationLifetime desktop, Window window, MainViewModel viewModel)
     {
+        if (Environment.GetEnvironmentVariable("ALONEVPN_APP_DEMO") is { Length: > 0 })
+            viewModel.PrefillTrendForDemo();
+        if (int.TryParse(Environment.GetEnvironmentVariable("ALONEVPN_APP_TAB"), out var tab) && tab is >= 0 and <= 2)
+            viewModel.SelectedTabIndex = tab;
         if (Environment.GetEnvironmentVariable("ALONEVPN_APP_NEWPROFILE") == "1")
             viewModel.StartNewProfileCommand.Execute(null);
 

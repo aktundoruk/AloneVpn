@@ -36,7 +36,16 @@ public sealed class ProfileItem
 /// </summary>
 public sealed class TunnelledApp(string name, bool canLaunch, Func<string, Task> remove, Func<string, Task> launch)
 {
+    /// <summary>The entry as stored: an executable name (Windows) or a command (Linux, macOS).</summary>
     public string Name { get; } = name;
+
+    /// <summary>What a person calls it: "Discord" for "Discord.exe"; a whole command is shown as it is.</summary>
+    public string Title { get; } = name.Contains(' ') ? name : AloneVpn.Ipc.DisplayFormat.AppName(name);
+
+    /// <summary>The entry itself, when the title hides part of it.</summary>
+    public string Detail => Title == Name ? "" : Name;
+
+    public bool HasDetail => Detail.Length > 0;
     public bool CanLaunch { get; } = canLaunch;
     public IAsyncRelayCommand RemoveCommand { get; } = new AsyncRelayCommand(() => remove(name));
     public IAsyncRelayCommand LaunchCommand { get; } = new AsyncRelayCommand(() => launch(name));

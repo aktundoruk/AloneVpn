@@ -8,11 +8,6 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-
-        // Lets a screenshot script open the window on a given tab; unused otherwise.
-        if (int.TryParse(Environment.GetEnvironmentVariable("ALONEVPN_APP_TAB"), out var tab)
-            && tab >= 0 && tab < Tabs.ItemCount)
-            Tabs.SelectedIndex = tab;
     }
 
     /// <summary>Lets the user choose a profile file; returns a display name and the file's text.</summary>
@@ -20,7 +15,7 @@ public partial class MainWindow : Window
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "OpenVPN profili seç",
+            Title = ".ovpn dosyasını seç",
             AllowMultiple = false,
             FileTypeFilter =
             [

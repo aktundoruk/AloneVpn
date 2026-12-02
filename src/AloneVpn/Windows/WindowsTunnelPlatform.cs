@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
 using AloneVpn.Config;
@@ -20,6 +21,8 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
     private readonly Lock _gate = new();
     private SocksServer? _socks;
     private bool _redirecting;
+    private string? _tunnelAddress;
+    private NetworkInterface? _tunnelDevice;
 
     public int SocksPort => settings.SocksPort;
     public bool RedirectorInstalled => ProxiFyreService.InstallDirectory() is not null;
@@ -52,6 +55,8 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
         {
             _socks?.Dispose();
             _socks = null;
+            _tunnelAddress = address;
+            _tunnelDevice = null;
             try
             {
                 IReadOnlyList<string> servers = settings.Dns.Count > 0 ? settings.Dns : TunnelInfo.BuiltInDns;
@@ -80,6 +85,8 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
         {
             _socks?.Dispose();
             _socks = null;
+            _tunnelAddress = null;
+            _tunnelDevice = null;
         }
     }
 
@@ -89,6 +96,8 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
         {
             _socks?.Dispose();
             _socks = null;
+            _tunnelAddress = null;
+            _tunnelDevice = null;
             if (_redirecting)
                 ProxiFyreService.Stop();
             _redirecting = false;
@@ -99,6 +108,28 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
 
     public void Launch(CallerIdentity? caller, LaunchRequest request) =>
         throw new UserError("Windows'ta programlar ayrıca başlatılmaz; listeye eklemek yeterlidir.");
+
+    public TunnelCounters? ReadCounters()
+    {
+        lock (_gate)
+        {
+            if (_tunnelAddress is null)
+                return null;
+            // Looking the adapter up is the costly part, so it is done once per tunnel.
+            _tunnelDevice ??= LatencyProbe.DeviceWithAddress(_tunnelAddress);
+            return _tunnelDevice is null ? null : LatencyProbe.Read(_tunnelDevice);
+        }
+    }
+
+    public Task<double?> ProbeLatencyAsync(CancellationToken cancellation)
+    {
+        string? address;
+        lock (_gate)
+            address = _tunnelAddress;
+        return address is null
+            ? Task.FromResult<double?>(null)
+            : LatencyProbe.TcpHandshakeAsync(IPAddress.Parse(address), configure: null, cancellation);
+    }
 
     private void ApplyRedirector()
     {

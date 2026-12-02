@@ -46,4 +46,20 @@ internal interface ITunnelPlatform
 
     /// <summary>Starts a program inside the tunnel as <paramref name="caller"/>.</summary>
     void Launch(CallerIdentity? caller, LaunchRequest request);
+
+    /// <summary>
+    /// What the tunnel device has carried so far, or null when that cannot be
+    /// read right now. Only called while a tunnel is up, and at most about
+    /// once a second.
+    /// </summary>
+    TunnelCounters? ReadCounters();
+
+    /// <summary>
+    /// Sends one small probe through the tunnel and returns how long the round
+    /// trip took in milliseconds, or null when there was no answer.
+    /// </summary>
+    Task<double?> ProbeLatencyAsync(CancellationToken cancellation);
 }
+
+/// <summary>Running totals of a network device, as the operating system counts them.</summary>
+internal sealed record TunnelCounters(long BytesIn, long BytesOut, long? PacketsIn, long? PacketsOut);

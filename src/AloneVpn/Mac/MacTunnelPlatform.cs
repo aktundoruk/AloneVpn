@@ -33,6 +33,9 @@ internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort, string run
     private string? _pfToken;
     private bool _pfActive;
     private MacLauncher? _launcher;
+    private string? _address;
+    private int _deviceIndex;
+    private System.Net.NetworkInformation.NetworkInterface? _counterDevice;
 
     public int SocksPort => socksPort;
     public bool RedirectorInstalled => true; // pf is part of the system
@@ -69,6 +72,9 @@ internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort, string run
         lock (_gate)
         {
             _device = tunnel.Name;
+            _address = address;
+            _deviceIndex = tunnel.Index;
+            _counterDevice = null;
             var route = MacNetwork.AddScopedDefaultRoute(tunnel.Name);
             if (route.ExitCode != 0)
                 log.Add($"Tünele özel rota eklenemedi: {(route.Stderr + route.Stdout).Trim()}");
@@ -118,7 +124,38 @@ internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort, string run
             if (_device is not null)
                 MacNetwork.RemoveScopedDefaultRoute(_device);
             _device = null;
+            _address = null;
+            _counterDevice = null;
         }
+    }
+
+    public TunnelCounters? ReadCounters()
+    {
+        lock (_gate)
+        {
+            if (_address is null)
+                return null;
+            _counterDevice ??= LatencyProbe.DeviceWithAddress(_address);
+            return _counterDevice is null ? null : LatencyProbe.Read(_counterDevice);
+        }
+    }
+
+    public Task<double?> ProbeLatencyAsync(CancellationToken cancellation)
+    {
+        string? address;
+        int index;
+        lock (_gate)
+        {
+            address = _address;
+            index = _deviceIndex;
+        }
+
+        return address is null
+            ? Task.FromResult<double?>(null)
+            : LatencyProbe.TcpHandshakeAsync(
+                IPAddress.Parse(address),
+                socket => socket.SetRawSocketOption(IpProtoIp, IpBoundIf, BitConverter.GetBytes(index)),
+                cancellation);
     }
 
     public void AppsChanged()

@@ -1,0 +1,72 @@
+using System.Text.Json;
+using AloneVpn.Ipc;
+
+namespace AloneVpn.App;
+
+/// <summary>
+/// A stand-in for the service that answers with made-up data, so the window
+/// can be looked at (and photographed for the README) in any state without a
+/// VPN, a service or administrator rights. Selected with ALONEVPN_APP_DEMO:
+///   connected     a tunnel that has been up for a while, with traffic
+///   disconnected  one server, not connected
+///   empty         first start: no server yet
+///   outdated      connected to a service of an older version
+/// Nothing the user does in this mode reaches a real service.
+/// </summary>
+internal sealed class DemoControlClient(string scenario) : ControlClient
+{
+    private readonly DateTimeOffset _since = DateTimeOffset.Now - TimeSpan.FromSeconds(754);
+    private int _tick;
+
+    public override Task<JsonElement?> CallAsync(
+        string method, object? parameters = null, CancellationToken cancellation = default)
+    {
+        object answer = method switch
+        {
+            Methods.Status or Methods.Connect or Methods.Disconnect or Methods.Launch => Status(),
+            Methods.ListProfiles or Methods.DeleteProfile or Methods.SetCredentials => Profiles(),
+            Methods.GetApps or Methods.SetApps => new AppsDto(["Discord.exe", "Telegram.exe"]),
+            Methods.Log => new LogDto(3,
+            [
+                "21:40:02 'Ev' sunucusuna bağlanılıyor",
+                "21:40:06 Tünel hazır (10.8.0.2); SOCKS5 proxy 127.0.0.1:1080",
+                "21:40:08 Tünele alınan uygulamalar: Discord.exe, Telegram.exe",
+            ]),
+            _ => throw new ServiceErrorException("Gösterim modunda bu işlem yapılamaz."),
+        };
+        return Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(answer, Protocol.Json));
+    }
+
+    private List<ProfileDto> Profiles() => scenario == "empty"
+        ? []
+        : [new ProfileDto("demo", "Ev", "vpn.ornek.com:1194", NeedsCredentials: true, HasCredentials: true, "kullanici")];
+
+    private StatusDto Status()
+    {
+        var version = scenario == "outdated"
+            ? "0.1.0"
+            : typeof(DemoControlClient).Assembly.GetName().Version?.ToString(3) ?? "";
+        if (scenario is "disconnected" or "empty")
+            return new StatusDto(TunnelPhase.Disconnected, null, null, null, null, null, 1080, true, true, false, version);
+
+        _tick++;
+        var metrics = scenario == "outdated"
+            ? null
+            : new MetricsDto(
+                BytesIn: 134_217_728 + _tick * 300_000L,
+                BytesOut: 14_680_064 + _tick * 38_000L,
+                PacketsIn: 152_384 + _tick * 240,
+                PacketsOut: 98_211 + _tick * 150,
+                DownBytesPerSecond: DemoRate(_tick),
+                UpBytesPerSecond: 38_000,
+                LatencyMs: 48,
+                LossPercent: 0);
+        return new StatusDto(
+            TunnelPhase.Connected, "demo", "Ev", "10.8.0.2", _since, null, 1080, true, true, true, version,
+            LaunchesApps: false, metrics);
+    }
+
+    /// <summary>A plausible-looking download rate that varies from second to second.</summary>
+    internal static double DemoRate(int tick) =>
+        300_000 + 220_000 * Math.Sin(tick / 4.0) + 90_000 * Math.Sin(tick / 1.3);
+}

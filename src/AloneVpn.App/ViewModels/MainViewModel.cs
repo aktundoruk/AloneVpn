@@ -16,7 +16,14 @@ public partial class MainViewModel : ViewModelBase
 {
     private const int MaxLogLines = 400;
 
-    private readonly ControlClient _client = new();
+    private readonly ControlClient _client;
+
+    public MainViewModel() : this(new ControlClient())
+    {
+    }
+
+    /// <param name="client">The channel to the service; a stand-in with canned answers for screenshots.</param>
+    public MainViewModel(ControlClient client) => _client = client;
     private readonly List<string> _logLines = [];
     private DispatcherTimer? _timer;
     private long _logCursor;
@@ -105,8 +112,10 @@ public partial class MainViewModel : ViewModelBase
                 return "";
             return Status.Phase switch
             {
-                TunnelPhase.Connected => $"{Status.ProfileName} · tünel adresi {Status.TunnelAddress}",
-                TunnelPhase.Disconnected => Status.LastError ?? "Yalnızca seçtiğiniz uygulamalar tünelden geçer.",
+                TunnelPhase.Connected => $"{Status.ProfileName} sunucusuna bağlı",
+                TunnelPhase.Disconnected => Status.LastError ?? (HasProfiles || !_listsLoaded
+                    ? "Yalnızca seçtiğiniz uygulamalar VPN'den geçer; diğer her şey normal bağlantınızı kullanır."
+                    : "Başlamak için VPN sunucunuzu ekleyin."),
                 _ => Status.ProfileName ?? "",
             };
         }
@@ -138,12 +147,14 @@ public partial class MainViewModel : ViewModelBase
         {
             Status = await _client.CallAsync<StatusDto>(Methods.Status);
             ServiceAvailable = true;
+            UpdateMetrics(Status); // every tick, so the duration keeps counting on an idle line
 
             if (!_listsLoaded)
             {
                 await LoadProfilesAsync(null);
                 ShowApps(await _client.CallAsync<AppsDto>(Methods.GetApps));
                 _listsLoaded = true;
+                RaiseLayoutProperties();
             }
 
             var log = await _client.CallAsync<LogDto>(Methods.Log, new LogRequest(_logCursor));
@@ -170,6 +181,7 @@ public partial class MainViewModel : ViewModelBase
             ServiceAvailable = false;
             Status = null;
             _listsLoaded = false;
+            UpdateMetrics(null);
         }
         catch (ServiceErrorException e)
         {
@@ -220,7 +232,7 @@ public partial class MainViewModel : ViewModelBase
         var selected = SelectedProfile;
         if (selected is null)
         {
-            Error = "Önce Profiller sekmesinden bir OpenVPN profili içe aktarın.";
+            Error = "Önce bir VPN sunucusu ekleyin.";
             return;
         }
 
@@ -234,7 +246,7 @@ public partial class MainViewModel : ViewModelBase
             }
             else if (!selected.Profile.HasCredentials)
             {
-                Error = "Bu profil için kullanıcı adı ve parolayı girin.";
+                Error = "Bu sunucu için kullanıcı adı ve parolayı girin.";
                 return;
             }
         }
@@ -252,8 +264,8 @@ public partial class MainViewModel : ViewModelBase
             Methods.ImportProfile, new ImportProfileRequest(picked.Name, picked.Content));
         await LoadProfilesAsync(result.Profile.Id);
         Notice = result.RemovedDirectives.Count == 0
-            ? $"'{result.Profile.Name}' profili eklendi."
-            : $"'{result.Profile.Name}' profili eklendi. Güvenlik nedeniyle kullanılmayacak satırlar: "
+            ? $"'{result.Profile.Name}' eklendi."
+            : $"'{result.Profile.Name}' eklendi. Güvenlik nedeniyle kullanılmayacak satırlar: "
               + string.Join("; ", result.RemovedDirectives);
     });
 
@@ -361,7 +373,7 @@ public partial class MainViewModel : ViewModelBase
                 NewPassword = "";
                 await LoadProfilesAsync(result.Profile.Id);
                 IsCreatingProfile = false;
-                Notice = $"'{result.Profile.Name}' profili sunucudan alındı. Artık Bağlan'a basabilirsiniz.";
+                Notice = $"'{result.Profile.Name}' eklendi. Artık Bağlan'a basabilirsiniz.";
                 return;
         }
     });
@@ -423,7 +435,7 @@ public partial class MainViewModel : ViewModelBase
         var name = NewName.Trim();
         if (name.Length == 0)
         {
-            Error = "Profile bir ad verin.";
+            Error = "Sunucuya bir ad verin.";
             return;
         }
 
@@ -463,8 +475,8 @@ public partial class MainViewModel : ViewModelBase
         await LoadProfilesAsync(result.Profile.Id);
         IsCreatingProfile = false;
         Notice = result.RemovedDirectives.Count == 0
-            ? $"'{result.Profile.Name}' profili oluşturuldu."
-            : $"'{result.Profile.Name}' profili oluşturuldu. Güvenlik nedeniyle kullanılmayacak satırlar: "
+            ? $"'{result.Profile.Name}' eklendi."
+            : $"'{result.Profile.Name}' eklendi. Güvenlik nedeniyle kullanılmayacak satırlar: "
               + string.Join("; ", result.RemovedDirectives);
     });
 
@@ -483,6 +495,7 @@ public partial class MainViewModel : ViewModelBase
         foreach (var profile in profiles)
             Profiles.Add(new ProfileItem(profile, DeleteProfileAsync));
         SelectedProfile = Profiles.FirstOrDefault(p => p.Id == select) ?? Profiles.FirstOrDefault();
+        RaiseLayoutProperties();
     }
 
     [RelayCommand]
@@ -547,8 +560,11 @@ public partial class MainViewModel : ViewModelBase
 
     private bool _shownLaunchesApps;
 
+    partial void OnServiceAvailableChanged(bool value) => RaiseLayoutProperties();
+
     partial void OnStatusChanged(StatusDto? value)
     {
+        RaiseLayoutProperties();
         if (LaunchesApps == _shownLaunchesApps)
             return;
 
@@ -598,6 +614,17 @@ public partial class MainViewModel : ViewModelBase
         (OperatingSystem.IsMacOS() ? MacApps.Installed() : DesktopApps.Installed())
         .Select(app => (app.Name, app.CommandLine, app.CommandLine)).ToList();
 
+    /// <summary>
+    /// Parts of Windows itself that own a window but that nobody would want to send through a VPN;
+    /// listing them only makes the real programs harder to find.
+    /// </summary>
+    private static readonly HashSet<string> SystemProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "explorer", "TextInputHost", "ApplicationFrameHost", "SystemSettings", "ShellExperienceHost",
+        "StartMenuExperienceHost", "SearchHost", "SearchApp", "LockApp", "Taskmgr", "mmc", "dwm",
+        "sihost", "ctfmon", "conhost", "WindowsTerminal", "OpenConsole", "ScreenClippingHost", "PickerHost",
+    };
+
     /// <summary>Windows: programs that currently show a window, one entry per executable name.</summary>
     private static List<(string Title, string Detail, string Entry)> FindRunningApps()
     {
@@ -611,6 +638,7 @@ public partial class MainViewModel : ViewModelBase
                 try
                 {
                     if (process.Id == own || process.ProcessName == ownName
+                        || SystemProcesses.Contains(process.ProcessName)
                         || string.IsNullOrWhiteSpace(process.MainWindowTitle))
                         continue;
                     var executable = OperatingSystem.IsWindows() ? process.ProcessName + ".exe" : process.ProcessName;
@@ -624,7 +652,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         return result.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(p => (p.Key, p.Value, p.Key)).ToList();
+            .Select(p => (DisplayFormat.AppName(p.Key), p.Value, p.Key)).ToList();
     }
 
     /// <summary>Installs and starts the background service; the system asks for administrator approval once.</summary>
