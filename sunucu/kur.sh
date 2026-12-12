@@ -19,6 +19,9 @@ LIB=/usr/local/lib/vpn
 TLS=/etc/vpn-profil
 AYAR=/etc/default/vpn-kullanici
 UFW_KURALLAR=/etc/ufw/before.rules
+UFW_KANCA=/etc/ufw/after.init
+KANCA_IMI="# vpn-nat: AloneVpn sunucu kiti"
+# Older versions put NAT in before.rules between these lines; this run removes that block.
 NAT_BASLA="# BEGIN vpn-nat (AloneVpn sunucu kiti)"
 NAT_BITIR="# END vpn-nat"
 VPN_AGI=10.8.0.0/16   # udp.conf: 10.8.0.0/24, tcp.conf: 10.8.1.0/24
@@ -198,22 +201,81 @@ sysctl -q -p /etc/sysctl.d/90-vpn.conf
 sysctl net.ipv4.ip_forward
 
 adim "Güvenlik duvarı (ufw) ve NAT"
-[[ -e $UFW_KURALLAR.vpn-yedek ]] || cp -p "$UFW_KURALLAR" "$UFW_KURALLAR.vpn-yedek"
-gecici=$(mktemp)
-{
-  echo "$NAT_BASLA"
-  echo "# VPN clients reach the internet with the server's address."
-  echo "*nat"
-  echo ":POSTROUTING ACCEPT [0:0]"
-  echo "-A POSTROUTING -s $VPN_AGI -o $ARAYUZ -j MASQUERADE"
-  echo "COMMIT"
-  echo "$NAT_BITIR"
-  awk -v b="$NAT_BASLA" -v e="$NAT_BITIR" '$0 == b {skip = 1} !skip {print} $0 == e {skip = 0}' "$UFW_KURALLAR"
-} > "$gecici"
-if ! cmp -s "$gecici" "$UFW_KURALLAR"; then
+# NAT lives in ufw's after.init hook. ufw runs it at boot, on "ufw enable" and on
+# every "ufw reload", and it adds the rule only when it is missing. A *nat section
+# in before.rules (what older versions wrote) is loaded with --noflush, so every
+# reload added the rule once more.
+YENI_KURAL="POSTROUTING -s $VPN_AGI -o $ARAYUZ -j MASQUERADE"
+
+# Deletes copies of a nat rule until <keep> are left.
+nat_azalt() {
+  local kural=$1 birak=$2
+  while (( $(iptables -t nat -S POSTROUTING | grep -cxF -- "-A $kural" || true) > birak )); do
+    # shellcheck disable=SC2086  # the rule is split into iptables arguments on purpose
+    iptables -t nat -D $kural
+  done
+}
+
+# The hook must be ours or ufw's unused stock file; an executable one is someone's own.
+if [[ -e $UFW_KANCA ]] && ! grep -qxF "$KANCA_IMI" "$UFW_KANCA"; then
+  [[ ! -x $UFW_KANCA ]] || \
+    hata "$UFW_KANCA başka bir iş için kullanılıyor; NAT için içine şunu ekle: iptables -t nat -C $YENI_KURAL || iptables -t nat -A $YENI_KURAL"
+  [[ -e $UFW_KANCA.vpn-yedek ]] || cp -p "$UFW_KANCA" "$UFW_KANCA.vpn-yedek"
+fi
+
+# Rules an earlier run installed, to be removed once the new hook is in place.
+eski_kurallar=()
+if [[ -e $UFW_KANCA ]] && grep -qxF "$KANCA_IMI" "$UFW_KANCA"; then
+  eski_kurallar+=("$(sed -n 's/^KURAL="\(.*\)"$/\1/p' "$UFW_KANCA")")
+fi
+if grep -qxF "$NAT_BASLA" "$UFW_KURALLAR"; then
+  while IFS= read -r k; do eski_kurallar+=("$k"); done < <(
+    awk -v b="$NAT_BASLA" -v e="$NAT_BITIR" '$0 == b {ic = 1; next} $0 == e {ic = 0} ic && /^-A POSTROUTING / {sub(/^-A /, ""); print}' "$UFW_KURALLAR")
+  [[ -e $UFW_KURALLAR.vpn-yedek ]] || cp -p "$UFW_KURALLAR" "$UFW_KURALLAR.vpn-yedek"
+  gecici=$(mktemp)
+  awk -v b="$NAT_BASLA" -v e="$NAT_BITIR" '$0 == b {skip = 1} !skip {print} $0 == e {skip = 0}' "$UFW_KURALLAR" > "$gecici"
   install -m 640 "$gecici" "$UFW_KURALLAR"
+  rm -f "$gecici"
+  echo "eski NAT bloğu $UFW_KURALLAR içinden kaldırıldı"
+fi
+
+gecici=$(mktemp)
+cat > "$gecici" <<KANCA
+#!/bin/sh
+$KANCA_IMI
+# ufw runs this after loading its rules: at boot, on "ufw enable" and on every
+# "ufw reload". Written by kur.sh, which overwrites changes made here.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+KURAL="$YENI_KURAL"
+
+case "\$1" in
+start)
+    # VPN clients reach the internet with the server's address. Added only when missing.
+    iptables -t nat -C \$KURAL 2>/dev/null || iptables -t nat -A \$KURAL
+    ;;
+stop|flush-all)
+    # Left in place: harmless without traffic, and VPN clients keep working while ufw is off.
+    ;;
+status)
+    if iptables -t nat -C \$KURAL 2>/dev/null; then echo "vpn-nat: \$KURAL"; else echo "vpn-nat: kural yok"; fi
+    ;;
+*)
+    echo "Usage: after.init {start|stop|flush-all|status}"
+    ;;
+esac
+KANCA
+if ! cmp -s "$gecici" "$UFW_KANCA" 2>/dev/null; then
+  install -m 750 "$gecici" "$UFW_KANCA"
 fi
 rm -f "$gecici"
+chmod 750 "$UFW_KANCA"
+
+# Put the new rule in first, then take away the old ones and any duplicates.
+"$UFW_KANCA" start
+for k in "${eski_kurallar[@]}"; do
+  if [[ -n $k && $k != "$YENI_KURAL" ]]; then nat_azalt "$k" 0; fi
+done
+nat_azalt "$YENI_KURAL" 1
 
 # SSH first, so that enabling ufw never locks out the session running this.
 ssh_portlari=$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2}' | sort -u)
@@ -230,6 +292,8 @@ else
   ufw --force enable >/dev/null
 fi
 ufw status verbose
+iptables -t nat -S POSTROUTING
+(( $(iptables -t nat -S POSTROUTING | grep -cxF -- "-A $YENI_KURAL" || true) == 1 )) || hata "NAT kuralı bir kez bulunmalıydı"
 
 # --- services ----------------------------------------------------------------
 

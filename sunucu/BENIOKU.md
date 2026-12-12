@@ -24,10 +24,10 @@ Sonra AloneVpn'de: Sunucular → "Sunucu ekle…" → adres `203.0.113.10`, kull
 - `vpnauth` grubunu ve `vpnprofil` sistem kullanıcısını açar;
 - aşağıdaki dosyaları yerlerine koyar, adresi ve dış ağ arayüzünü `/etc/default/vpn-kullanici` içine yazar;
 - profil servisi için o adrese kendinden imzalı bir TLS sertifikası üretir;
-- IP yönlendirmeyi açar, ufw'de SSH, UDP 1194 ve TCP 443'e izin verir, VPN ağından internete NAT kuralını `/etc/ufw/before.rules` başına ekler (ilk çalıştırmada dosyanın yedeği `before.rules.vpn-yedek` olarak alınır);
+- IP yönlendirmeyi açar, ufw'de SSH, UDP 1194 ve TCP 443'e izin verir. VPN ağından internete NAT kuralını ufw'nin `/etc/ufw/after.init` kancasına yazar: ufw bu kancayı açılışta ve her `ufw reload`'da çalıştırır, kanca da kuralı yalnızca yoksa ekler. Kancanın ufw ile gelen boş hâli ilk çalıştırmada `after.init.vpn-yedek` olarak saklanır. Kancayı zaten başka bir iş için kullanıyorsan betik ona dokunmaz, ne ekleyeceğini yazıp durur;
 - `openvpn-server@udp`, `openvpn-server@tcp` ve `vpn-profil` servislerini açar.
 
-Betiği yeniden çalıştırmak güvenlidir: anahtarlar, sertifikalar, kullanıcılar ve parolalar korunur; kitin dosyaları güncellenir; servisler yalnızca okudukları bir şey değiştiyse yeniden başlar. Adres değiştiyse (`sudo ./kur.sh yeni.adres`) TLS sertifikası yeniden üretilir ve bütün profiller yeni adresle yazılır; kullanıcılar sunucuyu AloneVpn'de yeniden eklemelidir. Dış arayüz otomatik bulunur; gerekirse `sudo DIS_ARAYUZ=eth0 ./kur.sh ...` ile verilir.
+Betiği yeniden çalıştırmak güvenlidir: anahtarlar, sertifikalar, kullanıcılar ve parolalar korunur; kitin dosyaları güncellenir; servisler yalnızca okudukları bir şey değiştiyse yeniden başlar. Kitin eski bir sürümüyle kurulmuş bir sunucuda betik, eski sürümün `/etc/ufw/before.rules` başına eklediği NAT bloğunu kaldırır ve `ufw reload`'larla çoğalmış NAT kurallarını teke indirir. Adres değiştiyse (`sudo ./kur.sh yeni.adres`) TLS sertifikası yeniden üretilir ve bütün profiller yeni adresle yazılır; kullanıcılar sunucuyu AloneVpn'de yeniden eklemelidir. Dış arayüz otomatik bulunur; gerekirse `sudo DIS_ARAYUZ=eth0 ./kur.sh ...` ile verilir.
 
 `ortak.conf`, `udp.conf` ve `tcp.conf` kitin dosyalarıdır: sunucuda elle değiştirirsen `kur.sh` bir sonraki çalıştırmada üzerine yazar. Kalıcı bir değişikliği buradaki dosyada yap.
 
