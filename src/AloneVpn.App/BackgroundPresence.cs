@@ -25,6 +25,7 @@ internal sealed class BackgroundPresence
     private readonly AppSettings _settings;
     private readonly TrayIcon _icon;
     private readonly NativeMenuItem _connectItem;
+    private readonly NativeMenuItem _modeItem;
     private readonly NativeMenuItem _stayItem;
     private bool _exiting;
     private bool _asking;
@@ -51,6 +52,13 @@ internal sealed class BackgroundPresence
             if (_viewModel.HasError)
                 Show(); // the reason is in the window
         };
+        _modeItem = new NativeMenuItem("Tüm trafiği VPN'den geçir") { ToggleType = MenuItemToggleType.CheckBox };
+        _modeItem.Click += async (_, _) =>
+        {
+            await _viewModel.ToggleModeCommand.ExecuteAsync(null); // the tick follows the service's answer
+            if (_viewModel.HasError)
+                Show();
+        };
         _stayItem = new NativeMenuItem("Pencere kapatılınca arka planda çalış")
         {
             ToggleType = MenuItemToggleType.CheckBox,
@@ -66,7 +74,7 @@ internal sealed class BackgroundPresence
         _icon = new TrayIcon
         {
             Icon = window.Icon,
-            Menu = new NativeMenu { open, _connectItem, new NativeMenuItemSeparator(), _stayItem, quit },
+            Menu = new NativeMenu { open, _connectItem, _modeItem, new NativeMenuItemSeparator(), _stayItem, quit },
         };
         _icon.Clicked += (_, _) => Show();
         TrayIcon.SetIcons(app, [_icon]);
@@ -157,6 +165,9 @@ internal sealed class BackgroundPresence
         _icon.ToolTipText = _viewModel.TrayText;
         _connectItem.Header = _viewModel.ConnectButtonText;
         _connectItem.IsEnabled = _viewModel.ShowConnectButton || _viewModel.ShowDisconnectButton;
+        _modeItem.IsVisible = _viewModel.CanChooseMode;
+        _modeItem.IsEnabled = _viewModel.CanSwitchMode;
+        _modeItem.IsChecked = _viewModel.IsAllTraffic;
         _stayItem.IsChecked = _viewModel.CloseToTray;
     }
 }

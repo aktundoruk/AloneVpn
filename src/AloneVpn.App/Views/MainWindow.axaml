@@ -185,6 +185,23 @@
                     </Panel>
                 </Grid>
 
+                <!-- What the tunnel carries: the listed programs, or the whole computer. -->
+                <Grid ColumnDefinitions="Auto,Auto,*" IsVisible="{Binding CanChooseMode}">
+                    <TextBlock VerticalAlignment="Center" Margin="0,0,10,0" Text="VPN'den geçen:" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" IsEnabled="{Binding CanSwitchMode}">
+                        <Button Classes.accent="{Binding IsSelectedApps}" MinWidth="150" CornerRadius="6,0,0,6"
+                                HorizontalContentAlignment="Center" Content="Seçili uygulamalar"
+                                Command="{Binding UseSelectedAppsCommand}"
+                                ToolTip.Tip="Yalnızca Uygulamalar sekmesindeki programlar VPN'i kullanır; diğer her şey normal bağlantınızdan gider." />
+                        <Button Classes.accent="{Binding IsAllTraffic}" MinWidth="150" CornerRadius="0,6,6,0"
+                                HorizontalContentAlignment="Center" Content="Tüm trafik"
+                                Command="{Binding UseAllTrafficCommand}"
+                                ToolTip.Tip="Bu bilgisayarın bütün internet trafiği VPN'den geçer." />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0"
+                               Text="{Binding ModeHint}" />
+                </Grid>
+
                 <!-- Live figures; only while connected, and only as often as the window asks. -->
                 <Border Classes="metrics" IsVisible="{Binding ShowMetrics}">
                     <StackPanel Spacing="8">

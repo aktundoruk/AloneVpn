@@ -105,6 +105,7 @@ public partial class App : Application
     ///   ALONEVPN_APP_TAB=n          open on the n-th tab
     ///   ALONEVPN_APP_NEWPROFILE=1   open the new-profile form
     ///   ALONEVPN_APP_EDITPROFILE=1  open the edit form of the first server
+    ///   ALONEVPN_APP_ALLTRAFFIC=1   press "Tüm trafik" once the window is up
     ///   ALONEVPN_APP_SNAPSHOT=path  save a picture of the window after a moment, then exit
     ///   ALONEVPN_APP_DEMO=scenario  show made-up data instead of asking the service (see DemoControlClient)
     ///   ALONEVPN_APP_NOTICE=1       with SNAPSHOT: take the picture of the "stays in the background" notice instead
@@ -121,6 +122,9 @@ public partial class App : Application
                 () => viewModel.Profiles.FirstOrDefault()?.EditCommand.Execute(null), TimeSpan.FromSeconds(1));
         if (Environment.GetEnvironmentVariable("ALONEVPN_APP_NEWPROFILE") == "1")
             viewModel.StartNewProfileCommand.Execute(null);
+        if (Environment.GetEnvironmentVariable("ALONEVPN_APP_ALLTRAFFIC") == "1")
+            DispatcherTimer.RunOnce( // once the first status has arrived; the same path as pressing the button
+                () => viewModel.UseAllTrafficCommand.Execute(null), TimeSpan.FromSeconds(1));
 
         if (Environment.GetEnvironmentVariable("ALONEVPN_APP_SNAPSHOT") is not { Length: > 0 } snapshot)
             return;

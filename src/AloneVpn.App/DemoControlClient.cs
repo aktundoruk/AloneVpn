@@ -18,13 +18,17 @@ internal sealed class DemoControlClient(string scenario) : ControlClient
 {
     private readonly DateTimeOffset _since = DateTimeOffset.Now - TimeSpan.FromSeconds(754);
     private int _tick;
+    private TunnelMode _mode = TunnelMode.SelectedApps;
 
     public override Task<JsonElement?> CallAsync(
         string method, object? parameters = null, CancellationToken cancellation = default)
     {
+        if (method == Methods.SetMode && parameters is ModeRequest request)
+            _mode = request.Mode;
+
         object answer = method switch
         {
-            Methods.Status or Methods.Connect or Methods.Disconnect or Methods.Launch => Status(),
+            Methods.Status or Methods.Connect or Methods.Disconnect or Methods.Launch or Methods.SetMode => Status(),
             Methods.ListProfiles or Methods.DeleteProfile or Methods.SetCredentials => Profiles(),
             Methods.GetApps or Methods.SetApps => new AppsDto(["Discord.exe", "Telegram.exe"]),
             Methods.Log => new LogDto(3,
@@ -48,7 +52,9 @@ internal sealed class DemoControlClient(string scenario) : ControlClient
             ? "0.1.0"
             : typeof(DemoControlClient).Assembly.GetName().Version?.ToString(3) ?? "";
         if (scenario is "disconnected" or "empty")
-            return new StatusDto(TunnelPhase.Disconnected, null, null, null, null, null, 1080, true, true, false, version);
+            return new StatusDto(
+                TunnelPhase.Disconnected, null, null, null, null, null, 1080, true, true, false, version,
+                Mode: _mode, FullTunnelAvailable: true);
 
         _tick++;
         var metrics = scenario == "outdated"
@@ -63,8 +69,10 @@ internal sealed class DemoControlClient(string scenario) : ControlClient
                 LatencyMs: 48,
                 LossPercent: 0);
         return new StatusDto(
-            TunnelPhase.Connected, "demo", "Ev", "10.8.0.2", _since, null, 1080, true, true, true, version,
-            LaunchesApps: false, metrics);
+            TunnelPhase.Connected, "demo", "Ev", "10.8.0.2", _since, null, 1080, true, true,
+            RedirectorActive: _mode == TunnelMode.SelectedApps, version,
+            LaunchesApps: false, metrics, _mode,
+            FullTunnelAvailable: scenario != "outdated"); // an older service knows no such switch
     }
 
     /// <summary>What the update check finds in the given scenario.</summary>

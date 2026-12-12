@@ -112,10 +112,14 @@ public partial class MainViewModel : ViewModelBase
                 return "";
             return Status.Phase switch
             {
-                TunnelPhase.Connected => $"{Status.ProfileName} sunucusuna bağlı",
-                TunnelPhase.Disconnected => Status.LastError ?? (HasProfiles || !_listsLoaded
-                    ? "Yalnızca seçtiğiniz uygulamalar VPN'den geçer; diğer her şey normal bağlantınızı kullanır."
-                    : "Başlamak için VPN sunucunuzu ekleyin."),
+                TunnelPhase.Connected => IsAllTraffic
+                    ? $"{Status.ProfileName} sunucusuna bağlı · bütün internet trafiği VPN'den geçiyor"
+                    : $"{Status.ProfileName} sunucusuna bağlı · yalnızca seçili uygulamalar VPN'den geçiyor",
+                TunnelPhase.Disconnected => Status.LastError ?? (!HasProfiles && _listsLoaded
+                    ? "Başlamak için VPN sunucunuzu ekleyin."
+                    : IsAllTraffic
+                        ? "Bağlandığınızda bu bilgisayarın bütün internet trafiği VPN'den geçer."
+                        : "Yalnızca seçtiğiniz uygulamalar VPN'den geçer; diğer her şey normal bağlantınızı kullanır."),
                 _ => Status.ProfileName ?? "",
             };
         }
@@ -538,11 +542,15 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>True on Linux: a program is in the tunnel only when started from here.</summary>
     public bool LaunchesApps => Status?.LaunchesApps == true;
 
-    public string AppsHeading => LaunchesApps ? "Tünelde açılacak uygulamalar" : "Tünelden geçen uygulamalar";
+    public string AppsHeading => LaunchesApps
+        ? "Tünelde açılacak uygulamalar"
+        : IsAllTraffic ? "Uygulama listesi (şu an kullanılmıyor)" : "Tünelden geçen uygulamalar";
 
     public string AppsDescription => LaunchesApps
         ? "Bir programın VPN'i kullanması için buradan başlatılması gerekir. Program zaten açıksa önce kapatın."
-        : "Bu listedekiler VPN'i kullanır. Diğer her şey normal bağlantınızdan gider.";
+        : IsAllTraffic
+            ? "“Tüm trafik” seçili: bağlıyken bütün programlar VPN'den geçer. Bu liste “Seçili uygulamalar”a döndüğünüzde kullanılır."
+            : "Bu listedekiler VPN'i kullanır. Diğer her şey normal bağlantınızdan gider.";
 
     public string AvailableHeading => LaunchesApps ? "Yüklü uygulamalar" : "Çalışan uygulamalar";
 

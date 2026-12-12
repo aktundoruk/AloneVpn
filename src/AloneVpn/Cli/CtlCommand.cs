@@ -16,7 +16,8 @@ internal static class CtlCommand
         if (args.Length == 0)
             throw new UserError(
                 "usage: alonevpn ctl status | profiles | import <name> <file.ovpn> | delete <id> | " +
-                "credentials <id> <username> | connect <id> | disconnect | apps [set <exe>...] | log | " +
+                "credentials <id> <username> | connect <id> | disconnect | apps [set <exe>...] | " +
+                "mode all|apps  (what goes through the tunnel) | log | " +
                 "launch <command> [args...]  (Linux: start a program inside the tunnel)");
 
         var (method, parameters) = args[0] switch
@@ -31,6 +32,8 @@ internal static class CtlCommand
             "disconnect" => (Methods.Disconnect, null),
             "apps" when args.Length == 1 => (Methods.GetApps, null),
             "apps" when args[1] == "set" => (Methods.SetApps, new AppsDto(args[2..])),
+            "mode" when args.Length == 2 && args[1] is "all" or "apps" => (Methods.SetMode,
+                new ModeRequest(args[1] == "all" ? TunnelMode.AllTraffic : TunnelMode.SelectedApps)),
             "log" => (Methods.Log, new LogRequest(0)),
             "launch" when args.Length >= 2 => (Methods.Launch, new LaunchRequest(
                 args[1] == "--" ? args[2..] : args[1..], CurrentEnvironment(), Environment.CurrentDirectory)),

@@ -22,6 +22,14 @@ The people who use this are VPN consumers, not network administrators. Ask for w
 | Linux | tunnel device moved into a network namespace by the `--up` hook; a program is in the tunnel when started inside it (`apps.launch`) | passes the WSL tests; never run against a real OpenVPN or a real desktop |
 | macOS | `utun` device with `--route-nopull`; programs started under a dedicated group whose traffic `pf` routes to the device; SOCKS5 proxy tied to the device | written blind on Windows: compiles, has never run on a Mac |
 
+### The whole machine instead of the listed programs (Windows)
+
+`TunnelMode` (`mode.set`, `StatusDto.Mode`) is the user's switch between `SelectedApps` (the table above) and `AllTraffic`. The choice is stored by the service (`ServiceStore.Mode`) and holds for every connection. OpenVPN sets up routing when it starts, so each `Session` carries the mode it was started with and a change while connected rebuilds the tunnel in the background (`TunnelEngine.SetMode` → `Reconnect`); `mode.set` itself returns at once.
+
+For `AllTraffic`, `OpenVpnArgs.ForWindowsService` gets a `FullTunnel`: `--redirect-gateway def1 ipv6`, DNS servers of our own on the adapter plus `--block-outside-dns`, and IPv6 routed into the adapter and refused there (`--ifconfig-ipv6` with a private address, `--block-ipv6`). `--route-nopull` stays on in both modes: the server never decides routing or DNS. ProxiFyre is stopped in this mode; the app list is kept for the way back. A profile cannot ask for any of this itself (`ProfileSanitizer` drops routing directives).
+
+Not there: a kill switch (traffic uses the normal connection while OpenVPN reconnects, and during the few seconds of a mode change), and Linux/macOS (`ITunnelPlatform.SupportsFullTunnel` is false there, the app hides the switch). OpenVPN 2.7.9 accepts the argument set (checked against an unreachable test server); the routing itself needs administrator rights and a real server, so it is the user's to try.
+
 ## Build and test
 
 ```sh
@@ -36,7 +44,7 @@ tests/integration/run.sh <alonevpn>               # the foreground CLI
 
 - `alonevpn service run --unprivileged` (Windows) runs everything except the tunnel without admin rights.
 - `ALONEVPN_PIPE`, `ALONEVPN_SOCKET`, `ALONEVPN_DATA_DIR` run a test service beside an installed one. Do not start a second service on the default pipe.
-- To look at the app: `ALONEVPN_APP_SNAPSHOT=<file.png>` makes it save a picture of its window after 3 s and exit; `ALONEVPN_APP_TAB=n` (0-4: Uygulamalar, Sunucular, Ayarlar, Güncellemeler, Sorun giderme), `ALONEVPN_APP_NEWPROFILE=1` and `ALONEVPN_APP_EDITPROFILE=1` choose what is shown. `ALONEVPN_APP_DEMO=connected|disconnected|empty|outdated|update` replaces the service with made-up data (`DemoControlClient`), so any state can be looked at without a VPN or admin rights.
+- To look at the app: `ALONEVPN_APP_SNAPSHOT=<file.png>` makes it save a picture of its window after 3 s and exit; `ALONEVPN_APP_TAB=n` (0-4: Uygulamalar, Sunucular, Ayarlar, Güncellemeler, Sorun giderme), `ALONEVPN_APP_NEWPROFILE=1` and `ALONEVPN_APP_EDITPROFILE=1` choose what is shown; `ALONEVPN_APP_ALLTRAFFIC=1` presses "Tüm trafik" after a second. `ALONEVPN_APP_DEMO=connected|disconnected|empty|outdated|update` replaces the service with made-up data (`DemoControlClient`), so any state can be looked at without a VPN or admin rights.
 - Traffic figures (`MetricsDto` in the status) are computed only when a status request arrives: counters at most once a second, a latency probe at most every ten. Nothing runs on a timer, so a closed window costs nothing. The app and the service carry the same version; when they differ the app offers to update the service.
 - On Windows, closing the window only hides the app beside the clock (`BackgroundPresence`: tray icon, menu, the one-time notice `CloseNoticeWindow`); the user can turn that off from the icon's menu. While hidden the app asks the service every 5 s instead of every second. Only one copy runs per session (`SingleInstance`); a second start makes the first show its window. The demo mode runs under a name of its own, and a snapshot run is exempt from both, so neither disturbs an installed app that is running. Setup ends the app (`taskkill`) before replacing files, because asking it to close would only hide it.
 - "Start with Windows" is the user's own Run entry (`StartupEntry` in `AloneVpn.Ipc`), written by the app from the "Ayarlar" tab; it starts the app with `--background`, which keeps the window closed. The registry itself is the source of truth, not `settings.json`.

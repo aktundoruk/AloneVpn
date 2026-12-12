@@ -21,6 +21,7 @@ internal sealed class LinuxTunnelPlatform(LogBuffer log, LinuxConfig settings) :
     public bool RedirectorInstalled => true; // namespaces are part of the kernel
     public bool RedirectorActive => false;
     public bool LaunchesApps => true;
+    public bool SupportsFullTunnel => false;
 
     public void CheckReady()
     {
@@ -30,7 +31,8 @@ internal sealed class LinuxTunnelPlatform(LogBuffer log, LinuxConfig settings) :
 
     public void BeforeStart() => LinuxNamespace.Create(_paths, settings.Dns);
 
-    public List<string> OpenVpnArguments(string openvpnPath, string configPath, int managementPort, string secretPath)
+    public List<string> OpenVpnArguments(
+        string openvpnPath, string configPath, int managementPort, string secretPath, TunnelMode mode)
     {
         var self = SelfCommand.Argv();
         var hookArguments = new List<string> { "--ns", settings.Namespace };

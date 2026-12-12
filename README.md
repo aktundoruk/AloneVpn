@@ -1,6 +1,6 @@
 # AloneVpn
 
-Yalnızca seçtiğin uygulamaların trafiğini tünele sokan OpenVPN istemcisi. Sistemin geri kalanı normal internet bağlantısını kullanmaya devam eder.
+Yalnızca seçtiğin uygulamaların trafiğini tünele sokan OpenVPN istemcisi. Sistemin geri kalanı normal internet bağlantısını kullanmaya devam eder. İstersen tek tuşla bilgisayarın bütün trafiğini VPN'den geçirebilir, aynı tuşla geri dönebilirsin (Windows).
 
 ## Önce: bir OpenVPN sunucusu gerekir
 
@@ -168,6 +168,8 @@ Uygulamada: `.ovpn` profili içe aktarma, kullanıcı adı/parola (Windows DPAPI
 
 Pencereyi kapatmak uygulamayı kapatmaz: AloneVpn saatin yanındaki simgelerin arasına yerleşir ve bunu ilk kapatışta bir kez bildirir. Simgeye tıklamak pencereyi geri getirir; sağ tık menüsünden bağlanıp bağlantıyı kesebilir, "Çıkış" ile uygulamayı tamamen kapatabilir ya da "Pencere kapatılınca arka planda çalış" seçeneğini kapatabilirsin. Uygulamadan çıkmak VPN bağlantısını kesmez; tünel servise aittir. Uygulama gizliyken yeniden başlatılırsa ikinci bir kopya açılmaz, mevcut pencere öne gelir. Pencere gizliyken servise saniyede bir yerine beş saniyede bir sorulur. (Bu davranış şimdilik yalnızca Windows'tadır.)
 
+Durum kartındaki **VPN'den geçen** anahtarı iki kip arasında geçiş yapar: **Seçili uygulamalar** (yalnızca listedeki programlar VPN'i kullanır) ve **Tüm trafik** (bilgisayarın bütün internet trafiği VPN'den geçer). Aynı seçenek saatin yanındaki simgenin menüsünde de vardır. Seçim servis tarafında saklanır, yani sonraki bağlantılarda da geçerlidir; uygulama listesi "Tüm trafik" kipinde yerinde durur ve geri dönünce kullanılır. Bağlıyken kip değiştirilirse bağlantı birkaç saniyeliğine yeniden kurulur.
+
 "Ayarlar" sekmesinde: **Windows açıldığında AloneVpn'i başlat** (uygulama penceresi açılmadan saatin yanındaki simgelerde başlar; kullanıcıya özeldir, yönetici onayı istemez, istenince kapatılır), pencere kapatılınca arka planda çalışma ve yeni sürüm bildirimi. "Sunucular" sekmesindeki **Düzenle** ile bir sunucunun adı, kullanıcı adı ve parolası değiştirilebilir; adres değiştirilirse ya da "Sunucudan yeniden al" denirse bağlantı bilgileri sunucudan baştan alınır, `.ovpn` ile eklenen sunucu başka bir dosyayla değiştirilebilir. Kayıtlı profilin kendisi (özel anahtar içerebilir) pencereye hiç verilmez.
 
 ```powershell
@@ -179,7 +181,7 @@ artifacts\app-win-x64\AloneVpnApp.exe
 
 Servis, kullanıcının verdiği profili tam yetkiyle çalıştırdığı için profil her kullanımda bir izin listesinden geçirilir: betik çalıştıran (`up`, `down`, `plugin` …), dosya yazan (`log`, `status` …) ve tanınmayan tüm satırlar atılır. Bağlantı OpenVPN'in yönetim arayüzü üzerinden yürütülür; parola hiçbir dosyaya ya da komut satırına yazılmaz.
 
-Komut satırından aynı servisle konuşmak için: `alonevpn ctl status | profiles | import <ad> <dosya> | connect <id> | disconnect | apps | log`.
+Komut satırından aynı servisle konuşmak için: `alonevpn ctl status | profiles | import <ad> <dosya> | connect <id> | disconnect | apps | mode all|apps | log`.| log`.
 
 ## Windows'ta kullanım (komut satırı)
 
@@ -221,12 +223,22 @@ Windows'ta bir programı tek bir ağ arayüzüne bağlamanın yerleşik yolu yok
 
 Proxy ayarı olan programlar (tarayıcı, Telegram vb.) ProxiFyre olmadan da doğrudan `socks5://127.0.0.1:1080` adresini kullanabilir.
 
+**"Tüm trafik" kipinde** bu parçalara gerek kalmaz; OpenVPN bütün makineyi tünele alacak şekilde başlatılır:
+
+- Varsayılan rota tünele çevrilir (`redirect-gateway def1`); VPN sunucusunun kendisine giden yol normal hatta kalır. Yerel ağdaki cihazlara (yazıcı, NAS) erişim sürer.
+- **DNS sızıntısı kapatılır:** tünel bağdaştırıcısına kendi DNS sunucuları verilir (`windows.dns`, boşsa 1.1.1.1 ve 1.0.0.1) ve diğer bağdaştırıcılar üzerinden DNS sorgusu engellenir (`block-outside-dns`).
+- **IPv6 sızıntısı kapatılır:** tünel yalnızca IPv4 taşıdığı için IPv6 trafiği tünel bağdaştırıcısına yönlendirilip orada reddedilir; programlar IPv4'e döner.
+- Hangi kipte olursa olsun rotaya ve DNS'e sunucu karar vermez (`--route-nopull` her iki kipte de açıktır); bunları AloneVpn kendisi verir.
+- ProxiFyre bu kipte durdurulur; SOCKS5 proxy açık kalır.
+
 ### Bilinen sınırlar (Windows)
 
 - Tünel yalnızca IPv4 taşır; seçili programların IPv6 trafiği engellenir (program IPv4'e döner).
 - DNS programa göre ayrılamaz: ya normal hattan gider (varsayılan) ya da `dnsThroughTunnel` ile tüm makine için tünelden.
 - Windows Packet Filter kişisel kullanım için ücretsizdir; ticari dağıtım ayrı lisans ister.
 - WinDivert bilinçli olarak kullanılmadı: Windows Defender paketi `Misleading:Win32/Malgent!AMTB` olarak silip engelliyor.
+- "Tüm trafik" kipinde **kesinti koruması (kill switch) yoktur**: VPN bağlantısı koparsa OpenVPN yeniden bağlanana kadar trafik normal hattan gider. Kip değiştirirken bağlantının yeniden kurulduğu birkaç saniye için de aynısı geçerlidir.
+- "Tüm trafik" kipi şimdilik yalnızca Windows'tadır; Linux ve macOS'ta anahtar görünmez.
 
 ### Güvenlik güncellemeleri
 

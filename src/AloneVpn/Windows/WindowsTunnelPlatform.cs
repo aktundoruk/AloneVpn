@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Runtime.Versioning;
 using AloneVpn.Config;
 using AloneVpn.Ipc;
+using AloneVpn.Net;
 using AloneVpn.OpenVpn;
 using AloneVpn.Service;
 using AloneVpn.Socks;
@@ -24,10 +25,14 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
     private string? _tunnelAddress;
     private NetworkInterface? _tunnelDevice;
 
+    /// <summary>The running OpenVPN carries the whole machine, so nothing needs redirecting.</summary>
+    private bool _fullTunnel;
+
     public int SocksPort => settings.SocksPort;
     public bool RedirectorInstalled => ProxiFyreService.InstallDirectory() is not null;
     public bool RedirectorActive => _redirecting;
     public bool LaunchesApps => false;
+    public bool SupportsFullTunnel => true;
 
     public void CheckReady()
     {
@@ -46,8 +51,43 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
     {
     }
 
-    public List<string> OpenVpnArguments(string openvpnPath, string configPath, int managementPort, string secretPath) =>
-        OpenVpnArgs.ForWindowsService(configPath, settings.Adapter, settings.RouteMetric, managementPort, secretPath);
+    public List<string> OpenVpnArguments(
+        string openvpnPath, string configPath, int managementPort, string secretPath, TunnelMode mode)
+    {
+        FullTunnel? fullTunnel = null;
+        if (mode == TunnelMode.AllTraffic)
+        {
+            // IPv6 can only be refused at the tunnel adapter if the adapter speaks it.
+            var blockIpv6 = AdapterHasIpv6(settings.Adapter);
+            if (!blockIpv6)
+                log.Add("Tünel bağdaştırıcısında IPv6 kapalı: IPv6 trafiği engellenemiyor, normal bağlantıdan gidebilir");
+            // The tunnel carries IPv4 only, so only IPv4 name servers can be reached through it.
+            var dns = TunnelDns().Where(IpText.IsV4).ToList();
+            fullTunnel = new FullTunnel(dns.Count > 0 ? dns : TunnelInfo.BuiltInDns, blockIpv6);
+        }
+
+        lock (_gate)
+            _fullTunnel = fullTunnel is not null;
+        return OpenVpnArgs.ForWindowsService(
+            configPath, settings.Adapter, settings.RouteMetric, managementPort, secretPath, fullTunnel);
+    }
+
+    private IReadOnlyList<string> TunnelDns() => settings.Dns.Count > 0 ? settings.Dns : TunnelInfo.BuiltInDns;
+
+    /// <summary>False only when the adapter is known to have IPv6 switched off; an adapter we cannot find is OpenVPN's to report.</summary>
+    private static bool AdapterHasIpv6(string adapter)
+    {
+        try
+        {
+            var device = NetworkInterface.GetAllNetworkInterfaces()
+                .FirstOrDefault(n => n.Name.Equals(adapter, StringComparison.OrdinalIgnoreCase));
+            return device is null || device.Supports(NetworkInterfaceComponent.IPv6);
+        }
+        catch (NetworkInformationException)
+        {
+            return true;
+        }
+    }
 
     public void TunnelUp(string address)
     {
@@ -59,7 +99,7 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
             _tunnelDevice = null;
             try
             {
-                IReadOnlyList<string> servers = settings.Dns.Count > 0 ? settings.Dns : TunnelInfo.BuiltInDns;
+                var servers = TunnelDns();
                 var socks = new SocksServer(new SocksOptions(
                     new IPEndPoint(IPAddress.Loopback, settings.SocksPort),
                     IPAddress.Parse(address),
@@ -101,6 +141,7 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
             if (_redirecting)
                 ProxiFyreService.Stop();
             _redirecting = false;
+            _fullTunnel = false;
         }
     }
 
@@ -135,7 +176,9 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
     {
         lock (_gate)
         {
-            var apps = store.Apps();
+            // With the whole machine in the tunnel every program is there already; redirecting
+            // some of them into the proxy as well would only add a detour.
+            IReadOnlyList<string> apps = _fullTunnel ? [] : store.Apps();
             var directory = ProxiFyreService.InstallDirectory();
             try
             {
@@ -144,7 +187,9 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
                     if (_redirecting)
                         ProxiFyreService.Stop();
                     _redirecting = false;
-                    if (apps.Count > 0)
+                    if (_fullTunnel)
+                        log.Add("Tüm trafik tünelden geçiyor; uygulama listesi bu kipte kullanılmaz");
+                    else if (apps.Count > 0)
                         log.Add("ProxiFyre kurulu değil: seçili uygulamalar tünele ALINMIYOR, yalnızca SOCKS5 proxy kullanılabilir");
                     return;
                 }

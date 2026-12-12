@@ -56,6 +56,10 @@ internal sealed class ControlDispatcher(ITunnelController tunnel, ServiceStore s
                 tunnel.Disconnect();
                 return tunnel.Status();
 
+            case Methods.SetMode:
+                tunnel.SetMode(Parameters<ModeRequest>(request).Mode);
+                return tunnel.Status();
+
             case Methods.ListProfiles:
                 return store.Profiles();
 

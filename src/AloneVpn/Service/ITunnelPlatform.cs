@@ -30,7 +30,16 @@ internal interface ITunnelPlatform
     /// <summary>Called right before OpenVPN starts.</summary>
     void BeforeStart();
 
-    List<string> OpenVpnArguments(string openvpnPath, string configPath, int managementPort, string secretPath);
+    /// <summary>This system can send the whole machine's traffic through the tunnel (<see cref="TunnelMode.AllTraffic"/>).</summary>
+    bool SupportsFullTunnel { get; }
+
+    /// <param name="mode">
+    /// What this connection carries. It holds until <see cref="AfterStop"/>:
+    /// changing it means starting OpenVPN again. Only systems with
+    /// <see cref="SupportsFullTunnel"/> are ever given <see cref="TunnelMode.AllTraffic"/>.
+    /// </param>
+    List<string> OpenVpnArguments(
+        string openvpnPath, string configPath, int managementPort, string secretPath, TunnelMode mode);
 
     /// <summary>The tunnel has an address. Throwing <see cref="UserError"/> ends the connection.</summary>
     void TunnelUp(string address);

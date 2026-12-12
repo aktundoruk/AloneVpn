@@ -52,6 +52,9 @@ public static class Methods
     public const string SetApps = "apps.set";
     public const string Log = "log";
 
+    /// <summary>Choose what goes through the tunnel: the listed programs, or the whole machine.</summary>
+    public const string SetMode = "mode.set";
+
     /// <summary>Linux only: start a program inside the tunnel, as the calling user.</summary>
     public const string Launch = "apps.launch";
 }
@@ -59,6 +62,16 @@ public static class Methods
 public sealed record Request(int Id, string Method, JsonElement? Params = null);
 
 public sealed record Response(int Id, bool Ok, JsonElement? Result = null, string? Error = null);
+
+/// <summary>What the tunnel carries.</summary>
+public enum TunnelMode
+{
+    /// <summary>Only the listed programs; everything else keeps the normal connection.</summary>
+    SelectedApps,
+
+    /// <summary>Every program on the machine, like an ordinary VPN client.</summary>
+    AllTraffic,
+}
 
 public enum TunnelPhase
 {
@@ -81,6 +94,8 @@ public enum TunnelPhase
 /// (Linux): a program is in the tunnel only if it is started through
 /// <see cref="Methods.Launch"/>.
 /// </param>
+/// <param name="Mode">What the user chose to send through the tunnel; kept between connections.</param>
+/// <param name="FullTunnelAvailable">This system can carry the whole machine's traffic (<see cref="TunnelMode.AllTraffic"/>).</param>
 public sealed record StatusDto(
     TunnelPhase Phase,
     string? ProfileId,
@@ -94,7 +109,9 @@ public sealed record StatusDto(
     bool RedirectorActive,
     string Version,
     bool LaunchesApps = false,
-    MetricsDto? Metrics = null);
+    MetricsDto? Metrics = null,
+    TunnelMode Mode = TunnelMode.SelectedApps,
+    bool FullTunnelAvailable = false);
 
 /// <summary>
 /// What is known about the tunnel's traffic while it is up. Totals count from
@@ -137,6 +154,8 @@ public sealed record ImportProfileRequest(string Name, string Content);
 public sealed record ImportProfileResult(ProfileDto Profile, IReadOnlyList<string> RemovedDirectives);
 
 public sealed record ProfileIdRequest(string ProfileId);
+
+public sealed record ModeRequest(TunnelMode Mode);
 
 /// <param name="Name">The new display name; null leaves it.</param>
 /// <param name="Content">The new profile text; null leaves the connection settings. Stored credentials are kept either way.</param>

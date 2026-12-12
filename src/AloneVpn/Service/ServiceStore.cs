@@ -26,6 +26,9 @@ internal sealed class ServiceStore
     {
         public List<ProfileRecord> Profiles { get; set; } = [];
         public List<string> Apps { get; set; } = [];
+
+        /// <summary>Stored as a number; a file from before this existed reads as <see cref="TunnelMode.SelectedApps"/>.</summary>
+        public TunnelMode Mode { get; set; }
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -193,6 +196,25 @@ internal sealed class ServiceStore
         lock (_gate)
         {
             _document.Apps = cleaned;
+            Save();
+        }
+    }
+
+    /// <summary>What the user wants in the tunnel; anything unknown in the file counts as the listed programs only.</summary>
+    public TunnelMode Mode()
+    {
+        lock (_gate)
+            return _document.Mode == TunnelMode.AllTraffic ? TunnelMode.AllTraffic : TunnelMode.SelectedApps;
+    }
+
+    public void SetMode(TunnelMode mode)
+    {
+        if (!Enum.IsDefined(mode))
+            throw new UserError("Geçersiz kip.");
+
+        lock (_gate)
+        {
+            _document.Mode = mode;
             Save();
         }
     }

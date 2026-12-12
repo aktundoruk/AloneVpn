@@ -24,7 +24,9 @@ public partial class MainViewModel
                 return "AloneVpn: servis çalışmıyor";
             return Status?.Phase switch
             {
-                TunnelPhase.Connected => $"AloneVpn: bağlı ({Status.ProfileName})",
+                TunnelPhase.Connected => IsAllTraffic
+                    ? $"AloneVpn: bağlı ({Status.ProfileName}, tüm trafik)"
+                    : $"AloneVpn: bağlı ({Status.ProfileName})",
                 TunnelPhase.Connecting or TunnelPhase.Reconnecting => "AloneVpn: bağlanıyor…",
                 TunnelPhase.Disconnecting => "AloneVpn: bağlantı kesiliyor…",
                 _ => "AloneVpn: bağlı değil",

@@ -30,9 +30,11 @@ public class TunnelMetricsTests
         public bool RedirectorInstalled => true;
         public bool RedirectorActive => false;
         public bool LaunchesApps => false;
+    public bool SupportsFullTunnel => false;
         public void CheckReady() { }
         public void BeforeStart() { }
-        public List<string> OpenVpnArguments(string openvpnPath, string configPath, int managementPort, string secretPath) => [];
+        public List<string> OpenVpnArguments(
+        string openvpnPath, string configPath, int managementPort, string secretPath, TunnelMode mode) => [];
         public void TunnelUp(string address) { }
         public void TunnelDown() { }
         public void AfterStop() { }

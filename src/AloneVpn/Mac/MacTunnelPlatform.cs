@@ -41,6 +41,7 @@ internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort, string run
     public bool RedirectorInstalled => true; // pf is part of the system
     public bool RedirectorActive => _pfActive;
     public bool LaunchesApps => true;
+    public bool SupportsFullTunnel => false;
 
     public void CheckReady()
     {
@@ -61,7 +62,8 @@ internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort, string run
     {
     }
 
-    public List<string> OpenVpnArguments(string openvpnPath, string configPath, int managementPort, string secretPath) =>
+    public List<string> OpenVpnArguments(
+        string openvpnPath, string configPath, int managementPort, string secretPath, TunnelMode mode) =>
         OpenVpnArgs.ForMacService(configPath, managementPort, secretPath);
 
     public void TunnelUp(string address)

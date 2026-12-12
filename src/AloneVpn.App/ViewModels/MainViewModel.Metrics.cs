@@ -87,6 +87,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(ShowConnectButton));
         OnPropertyChanged(nameof(ShowDisconnectButton));
         OnPropertyChanged(nameof(ServiceOutdated));
+        RaiseModeProperties();
     }
 
     private void UpdateMetrics(StatusDto? status)

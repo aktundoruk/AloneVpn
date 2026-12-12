@@ -1,5 +1,13 @@
 namespace AloneVpn.OpenVpn;
 
+/// <summary>What a tunnel that carries the whole machine needs to be told.</summary>
+/// <param name="Dns">IPv4 name servers reached through the tunnel; at least one.</param>
+/// <param name="BlockIpv6">
+/// Refuse IPv6 instead of letting it bypass the tunnel. Only possible when the
+/// tunnel adapter has IPv6 switched on.
+/// </param>
+internal sealed record FullTunnel(IReadOnlyList<string> Dns, bool BlockIpv6);
+
 internal static class OpenVpnArgs
 {
     /// <summary>
@@ -69,20 +77,69 @@ internal static class OpenVpnArgs
     /// state changes there, and asks there for credentials. No script runs,
     /// so the default script-security level is enough.
     /// </summary>
+    /// <param name="fullTunnel">
+    /// Null: only what is sent from the tunnel's address uses it. Otherwise the
+    /// whole machine does, see <see cref="FullTunnel"/>.
+    /// </param>
     public static List<string> ForWindowsService(
-        string configPath, string adapter, int routeMetric, int managementPort, string managementPasswordFile) =>
-    [
-        "--config", configPath,
-        "--disable-dco",
-        "--dev-node", adapter,
-        "--route-nopull",
-        "--route", "0.0.0.0", "0.0.0.0", "vpn_gateway", routeMetric.ToString(),
-        "--management", "127.0.0.1", managementPort.ToString(), managementPasswordFile,
-        "--management-hold",
-        "--management-query-passwords",
-        "--auth-retry", "none", // a rejected password ends the attempt instead of retrying forever
-        "--verb", "3",
-    ];
+        string configPath, string adapter, int routeMetric, int managementPort, string managementPasswordFile,
+        FullTunnel? fullTunnel = null)
+    {
+        var args = new List<string>
+        {
+            "--config", configPath,
+            "--disable-dco",
+            "--dev-node", adapter,
+            // In both modes the server decides nothing about this machine's routing or DNS.
+            "--route-nopull",
+        };
+
+        if (fullTunnel is null)
+            args.AddRange(["--route", "0.0.0.0", "0.0.0.0", "vpn_gateway", routeMetric.ToString()]);
+        else
+            AddFullTunnel(args, fullTunnel);
+
+        args.AddRange(
+        [
+            "--management", "127.0.0.1", managementPort.ToString(), managementPasswordFile,
+            "--management-hold",
+            "--management-query-passwords",
+            "--auth-retry", "none", // a rejected password ends the attempt instead of retrying forever
+            "--verb", "3",
+        ]);
+        return args;
+    }
+
+    /// <summary>
+    /// The whole machine through the tunnel, the way OpenVPN itself does it
+    /// (and undoes it when it exits): two half-default routes that win over
+    /// the normal default route without replacing it, with a direct route to
+    /// the VPN server kept. A VPN that carries everything must not leak the
+    /// two things routes alone do not cover:
+    /// - name lookups: the tunnel adapter gets DNS servers of its own, and
+    ///   lookups through any other adapter are blocked while the tunnel is up;
+    /// - IPv6: a server that carries only IPv4 would leave IPv6 traffic on the
+    ///   normal connection, so IPv6 is routed into the tunnel adapter and
+    ///   refused there. Programs then fall back to IPv4, which is tunnelled.
+    /// </summary>
+    private static void AddFullTunnel(List<string> args, FullTunnel fullTunnel)
+    {
+        args.Add("--redirect-gateway");
+        args.Add("def1");
+        if (fullTunnel.BlockIpv6)
+            args.Add("ipv6");
+
+        foreach (var server in fullTunnel.Dns)
+            args.AddRange(["--dhcp-option", "DNS", server]);
+        args.Add("--block-outside-dns");
+
+        if (fullTunnel.BlockIpv6)
+        {
+            // The adapter needs an IPv6 address for the routes to exist; this one is from the
+            // private range and is replaced if the server assigns one. Nothing is sent from it.
+            args.AddRange(["--ifconfig-ipv6", "fd15:53b6:dead::2/64", "fd15:53b6:dead::1", "--block-ipv6"]);
+        }
+    }
 
     /// <summary>
     /// Arguments used by the background service on Linux: the namespace setup

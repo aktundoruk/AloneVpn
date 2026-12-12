@@ -15,6 +15,12 @@ internal interface ITunnelController
     void Connect(string profileId);
     void Disconnect();
 
+    /// <summary>
+    /// Chooses what the tunnel carries. The choice is kept; a tunnel that is up
+    /// is rebuilt for it in the background, so this returns at once.
+    /// </summary>
+    void SetMode(TunnelMode mode);
+
     /// <summary>The list of tunnelled programs changed; apply it if a tunnel is up.</summary>
     void AppsChanged();
 
@@ -31,9 +37,12 @@ internal interface ITunnelController
 internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, ITunnelPlatform platform, string runDirectory)
     : ITunnelController, IDisposable
 {
-    private sealed class Session(ProfileDto profile)
+    private sealed class Session(ProfileDto profile, TunnelMode mode)
     {
         public ProfileDto Profile { get; } = profile;
+
+        /// <summary>What this OpenVPN was started to carry; it cannot change while it runs.</summary>
+        public TunnelMode Mode { get; } = mode;
         public Process? OpenVpn;
         public ManagementClient? Management;
         public Task Completion = Task.CompletedTask;
@@ -52,6 +61,10 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
     private DateTimeOffset? _since;
     private string? _lastError;
 
+    /// <summary>Rebuilds of the tunnel after a change of mode, one after the other.</summary>
+    private Task _switching = Task.CompletedTask;
+    private int _stopRequests;
+
     public StatusDto Status()
     {
         StatusDto status;
@@ -64,7 +77,9 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
                 platform.RedirectorInstalled,
                 platform.RedirectorActive,
                 Version,
-                platform.LaunchesApps);
+                platform.LaunchesApps,
+                Mode: Mode(),
+                FullTunnelAvailable: platform.SupportsFullTunnel);
         }
 
         // Measured outside the lock (it may wait on the system), and only while
@@ -87,7 +102,7 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
             var openvpn = FindOpenVpn() ?? throw new UserError("OpenVPN bulunamadı. Önce OpenVPN'i kurun.");
             platform.CheckReady();
 
-            var session = new Session(profile);
+            var session = new Session(profile, Mode());
             _session = session;
             _phase = TunnelPhase.Connecting;
             _lastError = null;
@@ -98,6 +113,13 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
     }
 
     public void Disconnect()
+    {
+        // Counted so a rebuild in progress notices that the user no longer wants a tunnel.
+        Interlocked.Increment(ref _stopRequests);
+        Stop();
+    }
+
+    private void Stop()
     {
         Session? session;
         lock (_gate)
@@ -115,6 +137,62 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
         {
             Kill(session.OpenVpn);
             session.Completion.Wait(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>The stored choice, as far as this system can honour it.</summary>
+    private TunnelMode Mode() => platform.SupportsFullTunnel ? store.Mode() : TunnelMode.SelectedApps;
+
+    public void SetMode(TunnelMode mode)
+    {
+        if (mode == TunnelMode.AllTraffic && !platform.SupportsFullTunnel)
+            throw new UserError("Tüm trafiği VPN'den geçirme bu sistemde henüz desteklenmiyor.");
+
+        lock (_gate)
+        {
+            if (store.Mode() == mode)
+                return;
+            store.SetMode(mode);
+            log.Add(mode == TunnelMode.AllTraffic
+                ? "Kip: tüm trafik VPN'den geçecek"
+                : "Kip: yalnızca seçili uygulamalar VPN'den geçecek");
+
+            // OpenVPN sets up the routing when it starts, so a tunnel that is up has to be
+            // started again. Queued, so quick changes of mind are applied in order.
+            if (_session is { StopRequested: false })
+                _switching = _switching.ContinueWith(_ => Reconnect(), TaskScheduler.Default);
+        }
+    }
+
+    /// <summary>Ends the running tunnel and starts it again for the mode chosen now.</summary>
+    private void Reconnect()
+    {
+        string profileId;
+        int stopRequests;
+        lock (_gate)
+        {
+            // Nothing to do when the user disconnected meanwhile, or an earlier
+            // rebuild already started this tunnel with the right mode.
+            if (_session is not { StopRequested: false } session || session.Mode == Mode())
+                return;
+            profileId = session.Profile.Id;
+            stopRequests = _stopRequests;
+        }
+
+        log.Add("Kip değişti; bağlantı yeniden kuruluyor");
+        Stop();
+        try
+        {
+            // "Disconnect" pressed while the old tunnel was going down wins over the rebuild.
+            if (Volatile.Read(ref _stopRequests) == stopRequests)
+                Connect(profileId);
+        }
+        catch (Exception e) when (e is UserError or IOException or UnauthorizedAccessException)
+        {
+            var error = $"Kip değişince bağlantı yeniden kurulamadı: {e.Message}";
+            lock (_gate)
+                _lastError = error;
+            log.Add(error);
         }
     }
 
@@ -162,7 +240,7 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
                 RedirectStandardError = true,
                 WorkingDirectory = runDirectory,
             };
-            foreach (var arg in platform.OpenVpnArguments(openvpn, configPath, port, secretPath))
+            foreach (var arg in platform.OpenVpnArguments(openvpn, configPath, port, secretPath, session.Mode))
                 psi.ArgumentList.Add(arg);
 
             using var process = Sys.Start(psi);
