@@ -6,9 +6,14 @@ Yalnızca seçtiğin uygulamaların trafiğini tünele sokan OpenVPN istemcisi. 
 
 AloneVpn yalnızca bir **istemcidir** ve şu an yalnızca **OpenVPN** ile çalışır (WireGuard ve diğer protokoller desteklenmez). İçinde hazır bir sunucu ya da VPN hizmeti yoktur: bağlanacağın bir OpenVPN sunucusunu önce kendin kurmalı ya da güvendiğin birinin sunucusunda hesabın olmalı. Elinde zaten bir sunucu adresi ile kullanıcı adı ve parola, ya da bir `.ovpn` dosyası varsa bu bölümü atlayabilirsin.
 
-### En kısa yol: OpenVPN Access Server
+"Sunucu adresi, kullanıcı adı, parola" ile sunucu eklemenin iki yolu var. İkisi de denendi ve çalışıyor:
 
-AloneVpn'in "sunucu adresi, kullanıcı adı, parola" ile sunucu eklemesi Access Server ile çalışır ve bu yol denenmiştir. Access Server lisanssız olarak aynı anda **iki bağlantıya** kadar ücretsizdir.
+- **OpenVPN Access Server:** kurulumu en kısa olan yol. Lisans olmadan aynı anda en fazla **iki bağlantıya** izin verir.
+- **OpenVPN topluluk sürümü + bu depodaki sunucu kiti:** ücretsiz ve açık kaynak, bağlantı sınırı yok. Kurulumu tek betik yapar.
+
+Bunların dışında `.ovpn` dosyası veren herhangi bir OpenVPN sunucusu da kullanılabilir; bu durumda adres, kullanıcı adı ve parola yetmez, dosyayı içe aktarırsın (aşağıda).
+
+### Yol 1: OpenVPN Access Server
 
 1. **Bir sunucu kirala.** Dış IP adresi olan küçük bir sanal sunucu (VPS) yeterli; işletim sistemi olarak Ubuntu 22.04 / 24.04 LTS ya da Debian 13 seç. Sunucunun bulunduğu ülke, tünele alacağın uygulamaların internete çıkacağı yerdir. Güvenlik duvarında TCP 443, TCP 943 ve UDP 1194 açık olmalı.
 2. **Access Server'ı kur.** Sunucuya SSH ile bağlanıp:
@@ -25,11 +30,31 @@ AloneVpn'in "sunucu adresi, kullanıcı adı, parola" ile sunucu eklemesi Access
 
 Güncel ve ayrıntılı anlatım için: [Access Server kurulum belgeleri](https://openvpn.net/as-docs/installation.html), [desteklenen sistemler](https://openvpn.net/as-docs/system-requirements/).
 
+### Yol 2: OpenVPN topluluk sürümü + sunucu kiti
+
+AloneVpn bir sunucuyu adres, kullanıcı adı ve parola ile eklerken Access Server'a özgü bir istek gönderir (`GET /rest/GetUserlogin`). [`sunucu/`](sunucu/BENIOKU.md) klasöründeki kit bu isteği taklit eden küçük bir profil servisi kurar. Böylece ücretsiz topluluk sürümüyle kurulmuş bir sunucu da Access Server gibi eklenebilir.
+
+1. **Bir sunucu kirala.** Dış IP adresi olan küçük bir sanal sunucu yeterli. İşletim sistemi olarak **Ubuntu 26.04** ya da **Debian 13** seç. TCP 443'ü başka bir program (web sunucusu gibi) kullanmamalı. Sağlayıcının kendi güvenlik duvarı varsa UDP 1194 ve TCP 443'ü aç; sunucunun içindeki güvenlik duvarını kit ayarlar.
+2. **Kiti çalıştır.** Sunucuya SSH ile bağlanıp (adres yerine sunucunun dış IP adresini ya da alan adını yaz):
+
+   ```sh
+   sudo apt update && sudo apt install -y git
+   git clone https://github.com/aktundoruk/AloneVpn
+   cd AloneVpn/sunucu
+   sudo ./kur.sh 203.0.113.10
+   ```
+
+   Betik OpenVPN'i, sertifikaları, güvenlik duvarını ve profil servisini kurar. Sonunda profil servisinin sertifika parmak izini yazar; bunu not al.
+3. **Bir kullanıcı oluştur.** `sudo vpn-kullanici ekle ayse` komutu parolayı sorar ve kullanıcının profilini hazırlar.
+4. **AloneVpn'e ekle.** Sunucular → "Sunucu ekle…" ile sunucu adresini, kullanıcı adını ve parolayı gir. Uygulama ilk seferde sertifika parmak izini gösterip onay ister; kurulumun yazdığıyla aynı olmalı.
+
+Kit, elle kurulmuş gerçek bir Ubuntu 26.04 sunucusunda (OpenVPN 2.7) curl, OpenVPN'in Linux istemcisi ve Windows'ta AloneVpn ile denendi. `kur.sh` betiği ise o kurulumun adımlarından yazıldı ve henüz sıfırdan bir sunucuda çalıştırılmadı. Ayrıntılar, kullanıcı yönetimi ve dosyaların yerleri: [sunucu/BENIOKU.md](sunucu/BENIOKU.md).
+
 ### Başka bir OpenVPN sunucusu
 
-Ücretsiz topluluk sürümüyle kurulmuş bir sunucu ([resmi kurulum rehberi](https://openvpn.net/community-resources/how-to/)) ya da sana `.ovpn` dosyası veren herhangi bir OpenVPN sunucusu da kullanılabilir: Sunucular → ".ovpn dosyasından ekle…" ile dosyayı seç, gerekiyorsa kullanıcı adı ve parolayı gir. Güvenlik nedeniyle dosyadaki betik çalıştıran ve dosya yazan satırlar kullanılmaz; uygulama hangilerini attığını bildirir.
+Topluluk sürümüyle kiti kullanmadan kurulmuş bir sunucu ([resmi kurulum rehberi](https://openvpn.net/community-resources/how-to/)) ya da sana `.ovpn` dosyası veren herhangi bir OpenVPN sunucusu da kullanılabilir. Sunucular → ".ovpn dosyasından ekle…" ile dosyayı seç, gerekiyorsa kullanıcı adı ve parolayı gir. Güvenlik nedeniyle dosyadaki betik çalıştıran ve dosya yazan satırlar kullanılmaz; uygulama hangilerini attığını bildirir.
 
-Sunucu tarafında AloneVpn'e özel bir ayar gerekmez: hangi programların tünelden geçeceğine istemci karar verir.
+Bağlanmak için sunucu tarafında AloneVpn'e özel bir ayar gerekmez: hangi programların tünelden geçeceğine istemci karar verir. Kit yalnızca adres, kullanıcı adı ve parola ile eklemeyi sağlar.
 
 ## Durum
 

@@ -5,3 +5,4 @@ artifacts/
 .idea/
 *.user
 *.ovpn
+__pycache__/

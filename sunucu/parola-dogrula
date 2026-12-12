@@ -1,0 +1,19 @@
+#!/usr/bin/python3 -I
+# OpenVPN auth-user-pass-verify (via-file): line 1 is the username, line 2 the password.
+# The username must equal the client certificate's name (common_name).
+import os
+import sys
+
+sys.path.insert(0, "/usr/local/lib/vpn")
+import vpnparola  # noqa: E402
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        ad = f.readline().rstrip("\n")
+        parola = f.readline().rstrip("\n")
+except (OSError, IndexError, UnicodeDecodeError):
+    sys.exit(1)
+
+if ad != os.environ.get("common_name", ""):
+    sys.exit(1)
+sys.exit(0 if vpnparola.denetle(ad, parola) else 1)

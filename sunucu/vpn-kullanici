@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Manages the VPN users of a server set up with kur.sh. Runs as root.
+# The server's public address comes from /etc/default/vpn-kullanici (SUNUCU_ADRESI),
+# which kur.sh writes.
+set -euo pipefail
+umask 077
+
+ERSA=/etc/openvpn/easy-rsa
+SRV=/etc/openvpn/server
+PROFILLER=$SRV/profiller
+LIB=/usr/local/lib/vpn
+AYAR=/etc/default/vpn-kullanici
+SUNUCU_ADRESI=
+# shellcheck source=/dev/null
+[[ -r $AYAR ]] && . "$AYAR"
+
+kullanim() {
+  cat >&2 <<'K'
+Kullanım: sudo vpn-kullanici <komut> [ad]
+
+  ekle <ad>     sertifika + parola oluşturur, profili hazırlar
+  parola <ad>   parolayı değiştirir
+  sil <ad>      sertifikayı iptal eder, bağlıysa bağlantısını keser
+  liste         kullanıcılar ve şu an bağlı olanlar
+  profil <ad>   .ovpn profilini ekrana yazar (elle içe aktarmak için)
+  yenile        bütün profilleri yeniden yazar (sunucu adresi değiştiyse)
+K
+  exit 1
+}
+
+hata() { echo "hata: $*" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || hata "root olarak çalıştır: sudo vpn-kullanici ..."
+
+adres_gerekli() {
+  [[ -n $SUNUCU_ADRESI ]] || hata "sunucu adresi yok: $AYAR içine SUNUCU_ADRESI=... yaz (kur.sh bunu yapar)"
+}
+
+ad_denetle() {
+  [[ ${1:-} =~ ^[a-z0-9][a-z0-9._-]{0,31}$ ]] || hata "ad küçük harf, rakam, . _ - olabilir (en çok 32 karakter)"
+  [[ $1 != sunucu ]] || hata "'sunucu' adı ayrılmış"
+}
+
+parola_al() {
+  local p1 p2
+  if [[ -t 0 ]]; then
+    read -rsp "Parola (en az 8 karakter): " p1; echo >&2
+    read -rsp "Parola (tekrar): " p2; echo >&2
+    [[ $p1 == "$p2" ]] || hata "parolalar aynı değil"
+  else
+    read -r p1
+  fi
+  [[ ${#p1} -ge 8 ]] || hata "parola en az 8 karakter olmalı"
+  printf '%s\n' "$p1" | python3 -I "$LIB/vpnparola.py" ayarla "$1"
+}
+
+crl_yenile() {
+  (cd "$ERSA" && ./easyrsa gen-crl >/dev/null 2>&1)
+  install -m 644 "$ERSA/pki/crl.pem" "$SRV/crl.pem.yeni"
+  mv "$SRV/crl.pem.yeni" "$SRV/crl.pem"   # so OpenVPN never reads a half-written file
+}
+
+profil_yaz() {
+  local ad=$1 dosya=$PROFILLER/$1.ovpn
+  adres_gerekli
+  {
+    cat <<P
+client
+dev tun
+nobind
+remote $SUNUCU_ADRESI 1194 udp
+remote $SUNUCU_ADRESI 443 tcp
+server-poll-timeout 10
+resolv-retry infinite
+persist-key
+persist-tun
+remote-cert-tls server
+verify-x509-name sunucu name
+tls-version-min 1.2
+data-ciphers AES-256-GCM:CHACHA20-POLY1305:AES-128-GCM
+auth-user-pass
+auth-nocache
+verb 3
+P
+    echo "<ca>";  cat "$SRV/ca.crt"; echo "</ca>"
+    echo "<cert>"; openssl x509 -in "$ERSA/pki/issued/$ad.crt"; echo "</cert>"
+    echo "<key>"; cat "$ERSA/pki/private/$ad.key"; echo "</key>"
+    echo "<tls-crypt-v2>"; cat "$ERSA/pki/tc2/$ad.key"; echo "</tls-crypt-v2>"
+  } > "$dosya.yeni"
+  chown root:vpnprofil "$dosya.yeni"; chmod 640 "$dosya.yeni"
+  mv "$dosya.yeni" "$dosya"
+}
+
+# Sends one command to an OpenVPN management socket (waits briefly for the answer).
+yonetim() {
+  [[ -S $1 ]] || return 0
+  { printf '%s\n' "$2"; sleep 0.5; printf 'quit\n'; } | timeout 4 socat -t 2 - "UNIX-CONNECT:$1" 2>/dev/null | tr -d '\r'
+}
+
+baglanti_kes() {
+  local s
+  for s in /run/openvpn-server/udp.sock /run/openvpn-server/tcp.sock; do
+    yonetim "$s" "kill $1" >/dev/null || true
+  done
+}
+
+komut=${1:-}; ad=${2:-}
+case $komut in
+  ekle)
+    ad_denetle "$ad"
+    adres_gerekli
+    [[ ! -e $ERSA/pki/issued/$ad.crt ]] || hata "'$ad' zaten var"
+    (cd "$ERSA" && ./easyrsa build-client-full "$ad" nopass >/dev/null 2>&1) || hata "sertifika oluşturulamadı"
+    install -d -m 700 "$ERSA/pki/tc2"
+    openvpn --tls-crypt-v2 "$SRV/tc2-sunucu.key" --genkey tls-crypt-v2-client "$ERSA/pki/tc2/$ad.key" >/dev/null
+    parola_al "$ad"
+    profil_yaz "$ad"
+    echo "'$ad' eklendi."
+    echo "AloneVpn: Sunucular > Sunucu ekle > adres: $SUNUCU_ADRESI, kullanıcı adı: $ad ve bu parola."
+    echo "Diğer uygulamalar için: sudo vpn-kullanici profil $ad > $ad.ovpn"
+    ;;
+  parola)
+    ad_denetle "$ad"
+    python3 -I "$LIB/vpnparola.py" var "$ad" || hata "'$ad' yok"
+    parola_al "$ad"
+    echo "'$ad' kullanıcısının parolası değişti."
+    ;;
+  sil)
+    ad_denetle "$ad"
+    [[ -e $ERSA/pki/issued/$ad.crt ]] || hata "'$ad' yok"
+    (cd "$ERSA" && ./easyrsa revoke "$ad" >/dev/null 2>&1) || hata "sertifika iptal edilemedi"
+    crl_yenile
+    python3 -I "$LIB/vpnparola.py" sil "$ad"
+    rm -f "$PROFILLER/$ad.ovpn" "$ERSA/pki/tc2/$ad.key"
+    baglanti_kes "$ad"
+    echo "'$ad' silindi; sertifikası iptal edildi."
+    ;;
+  liste)
+    echo "Kullanıcılar:"
+    cut -d: -f1 "$SRV/kullanicilar" 2>/dev/null | sed 's/^/  /' || true
+    echo "Şu an bağlı:"
+    for t in udp tcp; do
+      s=/run/openvpn-server/$t.sock
+      [[ -S $s ]] || continue
+      yonetim "$s" "status 2" | \
+        awk -F, -v t="$t" '$1=="CLIENT_LIST"{printf "  %-16s %-4s %-22s tünel %-11s indirilen %s MB, gönderilen %s MB, %s\n",$2,t,$3,$4,int($7/1048576),int($6/1048576),$8}'
+    done
+    ;;
+  profil)
+    ad_denetle "$ad"
+    [[ -r $PROFILLER/$ad.ovpn ]] || hata "'$ad' için profil yok"
+    cat "$PROFILLER/$ad.ovpn"
+    ;;
+  yenile)
+    adres_gerekli
+    n=0
+    while IFS=: read -r ad _; do
+      [[ -n $ad && -e $ERSA/pki/issued/$ad.crt && -e $ERSA/pki/tc2/$ad.key ]] || continue
+      profil_yaz "$ad"
+      n=$((n + 1))
+    done < <(cat "$SRV/kullanicilar" 2>/dev/null || true)
+    echo "$n profil $SUNUCU_ADRESI adresiyle yeniden yazıldı."
+    ;;
+  *)
+    kullanim
+    ;;
+esac
