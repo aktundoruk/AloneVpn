@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -7,13 +8,28 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AloneVpn.App.ViewModels;
 
+/// <summary>One line of a release's description as the window shows it.</summary>
+public sealed record UpdateNoteItem(string Text, bool IsVersion, bool IsHeading, bool IsBullet)
+{
+    public bool IsParagraph => !IsVersion && !IsHeading && !IsBullet;
+
+    public static UpdateNoteItem Version(string version) => new($"AloneVpn {version}", true, false, false);
+
+    public static UpdateNoteItem From(NoteLine line) =>
+        new(line.Text, false, line.Kind == NoteKind.Heading, line.Kind == NoteKind.Bullet);
+}
+
 /// <summary>
-/// Telling the user that a newer version exists, and installing it when they
-/// ask for it. Nothing is ever installed on its own: the user can update, be
-/// reminded later, or decline a version for good, and can turn the check off.
+/// The "Güncellemeler" tab: says which version is running, and when a newer
+/// one has been published presents it — what changed, and whether it needs
+/// something done on the VPN server — and installs it if the user asks.
+/// Nothing is ever installed on its own. A mark on the tab and a one-line
+/// strip announce a new version; the user can decline a version, which
+/// silences both for that version, or turn the check off altogether.
 /// </summary>
 public partial class MainViewModel
 {
+    private const int UpdatesTab = 3;
     private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(24);
 
     private AppSettings _settings = AppSettings.InMemory();
@@ -32,11 +48,31 @@ public partial class MainViewModel
     /// <summary>Closes the app, so that the setup program can replace it. Set by the application.</summary>
     public Action? Exit { get; set; }
 
-    [ObservableProperty] private bool _showUpdate;
+    /// <summary>What changed in the newer version(s), newest first.</summary>
+    public ObservableCollection<UpdateNoteItem> UpdateNotes { get; } = [];
+
+    /// <summary>What the newer version(s) need done on the VPN server; empty when nothing.</summary>
+    public ObservableCollection<UpdateNoteItem> ServerNotes { get; } = [];
+
+    /// <summary>A newer version exists (whether or not the user declined it).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdateBadge), nameof(ShowUpdateStrip), nameof(ShowUpToDate))]
+    private bool _updateAvailable;
+
+    /// <summary>The user chose not to be reminded of the version on offer.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdateBadge), nameof(ShowUpdateStrip), nameof(SkipButtonText))]
+    private bool _updateSkipped;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowUpdateStrip))]
+    private bool _updateStripDismissed;
+
     [ObservableProperty] private string _updateTitle = "";
     [ObservableProperty] private string _updateDetail = "";
     [ObservableProperty] private string _updateButtonText = "Güncelle";
-    [ObservableProperty] private string _updateCheckResult = "";
+    [ObservableProperty] private string _updateStatusText = "Henüz denetlenmedi.";
+    [ObservableProperty] private bool _hasServerNotes;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChooseUpdate))]
@@ -52,9 +88,17 @@ public partial class MainViewModel
     /// <summary>The user's choice whether the app looks for new versions by itself.</summary>
     [ObservableProperty] private bool _checkForUpdates = true;
 
+    /// <summary>The mark on the tab: something new that the user has not declined.</summary>
+    public bool UpdateBadge => UpdateAvailable && !UpdateSkipped;
+
+    /// <summary>The one-line announcement above the connection; closing it leaves the mark on the tab.</summary>
+    public bool ShowUpdateStrip => UpdateBadge && !UpdateStripDismissed;
+
+    public bool ShowUpToDate => !UpdateAvailable;
     public bool CanChooseUpdate => !IsUpdating;
     public bool CanCheckForUpdates => !IsCheckingForUpdates;
-    public string VersionText => AppVersion.Length > 0 ? $"AloneVpn {AppVersion}" : "AloneVpn";
+    public string SkipButtonText => UpdateSkipped ? "Yeniden hatırlat" : "Bu sürümü atla";
+    public string VersionText => AppVersion.Length > 0 ? $"Kurulu sürüm: AloneVpn {AppVersion}" : "AloneVpn";
 
     /// <summary>Whether this computer can run the setup program a release carries (Windows, x64).</summary>
     private static bool CanRunInstaller =>
@@ -92,38 +136,18 @@ public partial class MainViewModel
         IsCheckingForUpdates = true;
         _lastUpdateCheck = DateTimeOffset.Now;
         if (askedByUser)
-            UpdateCheckResult = "Denetleniyor…";
+            UpdateStatusText = "Denetleniyor…";
         try
         {
-            var update = await FindUpdate(CancellationToken.None);
-            if (update is null)
-            {
-                if (askedByUser)
-                    UpdateCheckResult = "En son sürümü kullanıyorsunuz.";
-                return;
-            }
-
-            // A version the user declined stays quiet until they ask themselves.
-            if (!askedByUser && update.Version == _settings.SkippedVersion)
-                return;
-
-            _update = update;
-            UpdateTitle = $"Yeni sürüm hazır: AloneVpn {update.Version}";
-            var installs = update.HasInstaller && CanRunInstaller;
-            UpdateDetail = $"Şu an {AppVersion} sürümünü kullanıyorsunuz. Güncellemek isteğe bağlıdır. "
-                           + (installs
-                               ? "Kurulum bir kez yönetici onayı ister; sırasında VPN bağlantısı kısa süre kesilir."
-                               : "Yeni sürümü indirme sayfasından alabilirsiniz.");
-            UpdateButtonText = installs ? "Güncelle" : "İndirme sayfasını aç";
-            ShowUpdate = true;
-            if (askedByUser)
-                UpdateCheckResult = $"Yeni sürüm var: {update.Version}";
+            ShowUpdate(await FindUpdate(CancellationToken.None));
+            UpdateStatusText = (UpdateAvailable ? "Yeni bir sürüm var. " : "En son sürümü kullanıyorsunuz. ")
+                               + $"Son denetim: {_lastUpdateCheck:HH:mm}";
         }
         catch (UpdateException e)
         {
-            // Unasked, a failed check is nobody's concern: it is tried again tomorrow or at the next start.
-            if (askedByUser)
-                UpdateCheckResult = e.Message;
+            // Unasked, a failed check is tried again tomorrow or at the next start;
+            // what was found earlier stays on show.
+            UpdateStatusText = e.Message;
         }
         finally
         {
@@ -131,21 +155,80 @@ public partial class MainViewModel
         }
     }
 
-    /// <summary>Hides the notice; it comes back at the next start or the next daily check.</summary>
-    [RelayCommand]
-    private void PostponeUpdate() => ShowUpdate = false;
+    private void ShowUpdate(AvailableUpdate? update)
+    {
+        var isNew = update?.Version != _update?.Version;
+        _update = update;
+        UpdateNotes.Clear();
+        ServerNotes.Clear();
+        if (update is null)
+        {
+            HasServerNotes = false;
+            UpdateAvailable = false;
+            return;
+        }
 
-    /// <summary>The user does not want this version: do not mention it again.</summary>
+        var installs = update.HasInstaller && CanRunInstaller;
+        UpdateTitle = $"Yeni sürüm: AloneVpn {update.Version}";
+        UpdateDetail = $"Şu an {AppVersion} sürümünü kullanıyorsunuz. Güncellemek isteğe bağlıdır. "
+                       + (installs
+                           ? "Kurulum bir kez yönetici onayı ister; sırasında VPN bağlantısı kısa süre kesilir."
+                           : "Yeni sürümü indirme sayfasından alabilirsiniz.");
+        UpdateButtonText = installs ? "Güncelle" : "İndirme sayfasını aç";
+
+        var releases = update.Releases ?? [];
+        var several = releases.Count > 1; // the user is more than one version behind
+        foreach (var release in releases)
+        {
+            if (several)
+                UpdateNotes.Add(UpdateNoteItem.Version(release.Version));
+            foreach (var line in release.Changes)
+                UpdateNotes.Add(UpdateNoteItem.From(line));
+            if (release.Changes.Count == 0)
+                UpdateNotes.Add(new UpdateNoteItem("Bu sürüm için açıklama yazılmamış.", false, false, false));
+
+            if (!release.NeedsServerChange)
+                continue;
+            if (several)
+                ServerNotes.Add(UpdateNoteItem.Version(release.Version));
+            foreach (var line in release.ServerSteps)
+                ServerNotes.Add(UpdateNoteItem.From(line));
+        }
+
+        if (releases.Count == 0)
+            UpdateNotes.Add(new UpdateNoteItem("Bu sürüm için açıklama yazılmamış.", false, false, false));
+
+        HasServerNotes = ServerNotes.Count > 0;
+        UpdateSkipped = update.Version == _settings.SkippedVersion;
+        if (isNew)
+            UpdateStripDismissed = false;
+        UpdateAvailable = true;
+    }
+
+    /// <summary>Takes the user to the tab that presents the new version.</summary>
     [RelayCommand]
-    private void SkipUpdate()
+    private void ShowUpdatesTab()
+    {
+        SelectedTabIndex = UpdatesTab;
+        UpdateStripDismissed = true;
+    }
+
+    /// <summary>Closes the announcement; the mark on the tab stays.</summary>
+    [RelayCommand]
+    private void DismissUpdateStrip() => UpdateStripDismissed = true;
+
+    /// <summary>
+    /// The user does not want this version: no mark, no announcement for it.
+    /// It stays on the tab, where the same button brings the reminders back.
+    /// </summary>
+    [RelayCommand]
+    private void ToggleSkipUpdate()
     {
         if (_update is null)
             return;
-        _settings.SkippedVersion = _update.Version;
+        _settings.SkippedVersion = UpdateSkipped ? null : _update.Version;
         _settings.Save();
-        ShowUpdate = false;
-        Notice = $"{_update.Version} sürümü bir daha hatırlatılmayacak. Fikir değiştirirseniz Sorun giderme "
-                 + "sekmesindeki \"Güncellemeleri denetle\" düğmesini kullanın.";
+        UpdateSkipped = !UpdateSkipped;
     }
 
     [RelayCommand]

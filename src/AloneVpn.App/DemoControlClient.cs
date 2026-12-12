@@ -71,7 +71,23 @@ internal sealed class DemoControlClient(string scenario) : ControlClient
     internal static AvailableUpdate? Update(string scenario) => scenario == "update"
         ? new AvailableUpdate("9.9.0", $"https://github.com/{UpdateCheck.Repository}/releases",
             $"https://github.com/{UpdateCheck.Repository}/releases/download/v9.9.0/AloneVpn-Setup-9.9.0.exe",
-            new string('0', 64), 1)
+            new string('0', 64), 1,
+            [
+                ReleaseNotes.Parse("9.9.0", """
+                    ## Yenilikler
+                    - Bağlantı koptuğunda kendiliğinden yeniden bağlanma
+                    - Sunucu bilgilerini düzenleme
+                    - Daha hızlı açılış
+
+                    ## Düzeltmeler
+                    - Uzun program adları listede artık kesilmiyor
+
+                    ## Sunucu tarafı
+                    Bu sürüm sunucuda OpenVPN 2.6 ya da üstünü ister.
+                    - Sunucuda `openvpn --version` ile sürümü kontrol edin
+                    - Eskiyse Access Server'ı güncelleyin
+                    """),
+            ])
         : null;
 
     /// <summary>A plausible-looking download rate that varies from second to second.</summary>

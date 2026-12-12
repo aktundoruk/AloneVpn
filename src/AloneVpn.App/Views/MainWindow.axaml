@@ -3,7 +3,7 @@
         xmlns:vm="using:AloneVpn.App.ViewModels"
         x:Class="AloneVpn.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Icon="/Assets/avalonia-logo.ico"
+        Icon="/Assets/alonevpn.ico"
         Title="AloneVpn"
         Width="880" Height="640" MinWidth="720" MinHeight="520">
 
@@ -84,6 +84,11 @@
         <Style Selector="Ellipse.quality.poor">
             <Setter Property="Fill" Value="#D04040" />
         </Style>
+        <Style Selector="Ellipse.badge">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="Fill" Value="#E0A030" />
+        </Style>
         <Style Selector="TextBlock.heading">
             <Setter Property="FontSize" Value="15" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -93,6 +98,24 @@
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
     </Window.Styles>
+
+    <Window.Resources>
+        <!-- One line of a release's description: a version, a heading, a list item or plain text. -->
+        <DataTemplate x:Key="NoteTemplate" x:DataType="vm:UpdateNoteItem">
+            <Panel>
+                <TextBlock IsVisible="{Binding IsVersion}" FontSize="15" FontWeight="SemiBold" Margin="0,10,0,2"
+                           Text="{Binding Text}" />
+                <TextBlock IsVisible="{Binding IsHeading}" FontWeight="SemiBold" Margin="0,8,0,2"
+                           TextWrapping="Wrap" Text="{Binding Text}" />
+                <Grid IsVisible="{Binding IsBullet}" ColumnDefinitions="Auto,*" Margin="4,2,0,2">
+                    <TextBlock Text="•" Margin="0,0,8,0" />
+                    <TextBlock Grid.Column="1" TextWrapping="Wrap" Text="{Binding Text}" />
+                </Grid>
+                <TextBlock IsVisible="{Binding IsParagraph}" TextWrapping="Wrap" Margin="0,2"
+                           Text="{Binding Text}" />
+            </Panel>
+        </DataTemplate>
+    </Window.Resources>
 
     <DockPanel Margin="16">
 
@@ -116,27 +139,14 @@
             </Grid>
         </Border>
 
-        <!-- A newer version has been published. Taking it is the user's choice. -->
-        <Border DockPanel.Dock="Top" Classes="notice" Margin="0,0,0,12" IsVisible="{Binding ShowUpdate}">
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel VerticalAlignment="Center" Spacing="2">
-                    <TextBlock FontWeight="SemiBold" Text="{Binding UpdateTitle}" />
-                    <TextBlock Classes="muted" Text="{Binding UpdateDetail}" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0"
-                            VerticalAlignment="Center" IsVisible="{Binding CanChooseUpdate}">
-                    <Button Classes="accent" Content="{Binding UpdateButtonText}"
-                            Command="{Binding InstallUpdateCommand}" />
-                    <Button Content="Neler değişti?" Command="{Binding OpenUpdatePageCommand}" />
-                    <Button Content="Daha sonra" Command="{Binding PostponeUpdateCommand}" />
-                    <Button Content="Bu sürümü atla" Command="{Binding SkipUpdateCommand}"
-                            ToolTip.Tip="Bu sürüm bir daha hatırlatılmaz; sonraki sürümler yine bildirilir." />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Width="220" Spacing="4" Margin="12,0,0,0"
-                            VerticalAlignment="Center" IsVisible="{Binding IsUpdating}">
-                    <TextBlock Text="{Binding UpdateProgressText}" />
-                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateProgress}" />
-                </StackPanel>
+        <!-- A newer version has been published: one line that leads to the Güncellemeler tab. -->
+        <Border DockPanel.Dock="Top" Classes="notice" Margin="0,0,0,12" IsVisible="{Binding ShowUpdateStrip}">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding UpdateTitle}" />
+                <Button Grid.Column="1" Margin="12,0,0,0" Content="Ayrıntıları göster"
+                        Command="{Binding ShowUpdatesTabCommand}" />
+                <Button Grid.Column="2" Margin="8,0,0,0" Content="Kapat" Command="{Binding DismissUpdateStripCommand}"
+                        ToolTip.Tip="Bildirimi kapatır; Güncellemeler sekmesindeki işaret kalır." />
             </Grid>
         </Border>
 
@@ -545,24 +555,85 @@
                         <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Kayıtları kopyala"
                                 Command="{Binding CopyLogCommand}" />
                     </Grid>
-                    <!-- Version and updates -->
-                    <Border DockPanel.Dock="Bottom" Classes="card" Padding="14,10" Margin="0,8,0,0">
-                        <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-                            <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding VersionText}" />
-                            <CheckBox Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Center"
-                                      IsChecked="{Binding CheckForUpdates}"
-                                      Content="Yeni sürüm çıktığında haber ver" />
-                            <TextBlock Grid.Column="2" Classes="muted" Margin="16,0" VerticalAlignment="Center"
-                                       TextAlignment="Right" Text="{Binding UpdateCheckResult}" />
-                            <Button Grid.Column="3" VerticalAlignment="Center" Content="Güncellemeleri denetle"
-                                    IsEnabled="{Binding CanCheckForUpdates}"
-                                    Command="{Binding CheckForUpdatesNowCommand}" />
-                        </Grid>
-                    </Border>
                     <TextBox IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
                              FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
                              Text="{Binding LogText}" />
                 </DockPanel>
+            </TabItem>
+
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <TextBlock Text="Güncellemeler" />
+                        <!-- Something new that the user has not declined. -->
+                        <Ellipse Classes="badge" VerticalAlignment="Center" IsVisible="{Binding UpdateBadge}"
+                                 ToolTip.Tip="Yeni sürüm var" />
+                    </StackPanel>
+                </TabItem.Header>
+                <ScrollViewer Margin="0,12,0,0">
+                    <StackPanel Spacing="12">
+
+                        <!-- The newer version: what it is, what changed, what it needs. -->
+                        <Border Classes="card" IsVisible="{Binding UpdateAvailable}">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding UpdateTitle}" />
+                                        <TextBlock Classes="muted" Text="{Binding UpdateDetail}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0"
+                                                VerticalAlignment="Top" IsVisible="{Binding CanChooseUpdate}">
+                                        <Button Classes="accent" Content="{Binding UpdateButtonText}"
+                                                Command="{Binding InstallUpdateCommand}" />
+                                        <Button Content="{Binding SkipButtonText}"
+                                                Command="{Binding ToggleSkipUpdateCommand}"
+                                                ToolTip.Tip="Atlanan sürüm için bildirim gösterilmez; sonraki sürümler yine bildirilir." />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Width="220" Spacing="4" Margin="12,0,0,0"
+                                                VerticalAlignment="Top" IsVisible="{Binding IsUpdating}">
+                                        <TextBlock Text="{Binding UpdateProgressText}" />
+                                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateProgress}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Border Classes="warning" IsVisible="{Binding HasServerNotes}">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock FontWeight="SemiBold" TextWrapping="Wrap"
+                                                   Text="Bu güncelleme VPN sunucusunda da değişiklik gerektiriyor" />
+                                        <TextBlock Classes="muted"
+                                                   Text="Sunucuyu siz yönetmiyorsanız güncellemeden önce yöneticisine danışın." />
+                                        <ItemsControl ItemsSource="{Binding ServerNotes}"
+                                                      ItemTemplate="{StaticResource NoteTemplate}" />
+                                    </StackPanel>
+                                </Border>
+
+                                <StackPanel Spacing="2">
+                                    <TextBlock Classes="heading" Text="Neler değişti" />
+                                    <ItemsControl ItemsSource="{Binding UpdateNotes}"
+                                                  ItemTemplate="{StaticResource NoteTemplate}" />
+                                </StackPanel>
+
+                                <Button HorizontalAlignment="Left" Content="Sürüm sayfasını GitHub'da aç"
+                                        Command="{Binding OpenUpdatePageCommand}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="card">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Classes="heading" Text="{Binding VersionText}" />
+                                    <TextBlock Classes="muted" Text="{Binding UpdateStatusText}" />
+                                    <CheckBox IsChecked="{Binding CheckForUpdates}"
+                                              Content="Yeni sürüm çıktığında haber ver" />
+                                </StackPanel>
+                                <Button Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0"
+                                        Content="Güncellemeleri denetle"
+                                        IsEnabled="{Binding CanCheckForUpdates}"
+                                        Command="{Binding CheckForUpdatesNowCommand}" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
     </DockPanel>

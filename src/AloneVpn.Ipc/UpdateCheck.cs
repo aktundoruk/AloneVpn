@@ -11,10 +11,18 @@ namespace AloneVpn.Ipc;
 /// program this code is willing to run; the user can then only be sent to
 /// <paramref name="PageUrl"/>.
 /// </summary>
+/// <param name="Releases">
+/// Every published version newer than the running one, newest first: someone
+/// who skipped a few versions is told about all of them, in particular about
+/// anything one of them needs done on the server.
+/// </param>
 public sealed record AvailableUpdate(
-    string Version, string PageUrl, string? InstallerUrl, string? InstallerSha256, long InstallerSize)
+    string Version, string PageUrl, string? InstallerUrl, string? InstallerSha256, long InstallerSize,
+    IReadOnlyList<ReleaseNotes>? Releases = null)
 {
     public bool HasInstaller => InstallerUrl is not null && InstallerSha256 is not null;
+
+    public bool NeedsServerChange => Releases?.Any(r => r.NeedsServerChange) == true;
 }
 
 /// <summary>Carries a message meant for the user.</summary>
@@ -36,7 +44,9 @@ public static class UpdateCheck
 {
     public const string Repository = "aktundoruk/AloneVpn";
 
-    private const string LatestRelease = "https://api.github.com/repos/" + Repository + "/releases/latest";
+    // The recent releases rather than only the latest: the notes of every version
+    // between the running one and the newest are shown.
+    private const string LatestRelease = "https://api.github.com/repos/" + Repository + "/releases?per_page=30";
     private const string ReleasesPage = "https://github.com/" + Repository + "/releases";
     private const string DownloadPrefix = ReleasesPage + "/download/";
     private const long MaxInstallerSize = 400L * 1024 * 1024;
@@ -77,47 +87,70 @@ public static class UpdateCheck
         }
     }
 
-    /// <summary>Reads GitHub's description of a release; null when it is not a usable, newer version.</summary>
+    /// <summary>
+    /// Reads GitHub's description of one release or of a list of them; null
+    /// when none is a usable version newer than <paramref name="currentVersion"/>.
+    /// The newest one is the update; the others in between only add their notes.
+    /// </summary>
     internal static AvailableUpdate? Parse(string json, string currentVersion)
     {
         try
         {
             using var document = JsonDocument.Parse(json);
-            var release = document.RootElement;
-            if (release.ValueKind != JsonValueKind.Object || Flag(release, "draft") || Flag(release, "prerelease"))
-                return null;
-
-            if (Normalize(Text(release, "tag_name")) is not { } version || !IsNewer(version.ToString(), currentVersion))
-                return null;
-
-            var page = Text(release, "html_url");
-            if (!page.StartsWith(ReleasesPage + "/", StringComparison.Ordinal))
-                page = ReleasesPage;
-
-            var expectedName = $"AloneVpn-Setup-{version}.exe";
-            if (release.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+            var root = document.RootElement;
+            var releases = root.ValueKind switch
             {
-                foreach (var asset in assets.EnumerateArray())
-                {
-                    if (asset.ValueKind != JsonValueKind.Object
-                        || !Text(asset, "name").Equals(expectedName, StringComparison.OrdinalIgnoreCase))
-                        continue;
+                JsonValueKind.Array => root.EnumerateArray().ToList(),
+                JsonValueKind.Object => [root],
+                _ => [],
+            };
 
-                    var url = Text(asset, "browser_download_url");
-                    var digest = Sha256(Text(asset, "digest"));
-                    var size = asset.TryGetProperty("size", out var s) && s.TryGetInt64(out var bytes) ? bytes : 0;
-                    if (url.StartsWith(DownloadPrefix, StringComparison.Ordinal) && digest is not null
-                        && size is > 0 and <= MaxInstallerSize)
-                        return new AvailableUpdate(version.ToString(), page, url, digest, size);
-                }
-            }
+            var newer = releases
+                .Where(r => r.ValueKind == JsonValueKind.Object && !Flag(r, "draft") && !Flag(r, "prerelease"))
+                .Select(r => (Release: r, Version: Normalize(Text(r, "tag_name"))))
+                .Where(r => r.Version is not null && IsNewer(r.Version.ToString(), currentVersion))
+                .GroupBy(r => r.Version!)
+                .Select(g => g.First())
+                .OrderByDescending(r => r.Version)
+                .ToList();
+            if (newer.Count == 0)
+                return null;
 
-            return new AvailableUpdate(version.ToString(), page, null, null, 0);
+            var notes = newer.Select(r => ReleaseNotes.Parse(r.Version!.ToString(), Text(r.Release, "body"))).ToList();
+            return ParseRelease(newer[0].Release, newer[0].Version!) with { Releases = notes };
         }
         catch (JsonException)
         {
             return null;
         }
+    }
+
+    /// <summary>The release that would be installed: its page and, when it can be trusted, its setup program.</summary>
+    private static AvailableUpdate ParseRelease(JsonElement release, Version version)
+    {
+        var page = Text(release, "html_url");
+        if (!page.StartsWith(ReleasesPage + "/", StringComparison.Ordinal))
+            page = ReleasesPage;
+
+        var expectedName = $"AloneVpn-Setup-{version}.exe";
+        if (release.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var asset in assets.EnumerateArray())
+            {
+                if (asset.ValueKind != JsonValueKind.Object
+                    || !Text(asset, "name").Equals(expectedName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var url = Text(asset, "browser_download_url");
+                var digest = Sha256(Text(asset, "digest"));
+                var size = asset.TryGetProperty("size", out var s) && s.TryGetInt64(out var bytes) ? bytes : 0;
+                if (url.StartsWith(DownloadPrefix, StringComparison.Ordinal) && digest is not null
+                    && size is > 0 and <= MaxInstallerSize)
+                    return new AvailableUpdate(version.ToString(), page, url, digest, size);
+            }
+        }
+
+        return new AvailableUpdate(version.ToString(), page, null, null, 0);
     }
 
     /// <summary>Whether <paramref name="candidate"/> is a later version than <paramref name="current"/>.</summary>

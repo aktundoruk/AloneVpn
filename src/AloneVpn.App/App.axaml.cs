@@ -67,7 +67,7 @@ public partial class App : Application
     {
         if (Environment.GetEnvironmentVariable("ALONEVPN_APP_DEMO") is { Length: > 0 })
             viewModel.PrefillTrendForDemo();
-        if (int.TryParse(Environment.GetEnvironmentVariable("ALONEVPN_APP_TAB"), out var tab) && tab is >= 0 and <= 2)
+        if (int.TryParse(Environment.GetEnvironmentVariable("ALONEVPN_APP_TAB"), out var tab) && tab is >= 0 and <= 3)
             viewModel.SelectedTabIndex = tab;
         if (Environment.GetEnvironmentVariable("ALONEVPN_APP_NEWPROFILE") == "1")
             viewModel.StartNewProfileCommand.Execute(null);

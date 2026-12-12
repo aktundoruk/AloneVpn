@@ -150,7 +150,7 @@ public class UpdateCheckTests : IDisposable
         var update = await UpdateCheck.LatestAsync(server, "0.2.0", default);
 
         Assert.Equal("0.3.0", update!.Version);
-        Assert.Equal($"https://api.github.com/repos/{UpdateCheck.Repository}/releases/latest",
+        Assert.Equal($"https://api.github.com/repos/{UpdateCheck.Repository}/releases?per_page=30",
             server.Request!.RequestUri!.ToString());
         Assert.Equal("AloneVpn/0.2.0", server.Request.Headers.UserAgent.ToString());
         Assert.Null(server.Request.Headers.Authorization);
@@ -272,5 +272,65 @@ public class UpdateCheckTests : IDisposable
     private sealed class SynchronousProgress(Action<double> report) : IProgress<double>
     {
         public void Report(double value) => report(value);
+    }
+}
+
+public class UpdateCheckSeveralReleasesTests
+{
+    private static string Release(string tag, string body, string flags = "\"draft\": false, \"prerelease\": false") =>
+        $$"""
+          {
+            "tag_name": "{{tag}}", {{flags}},
+            "html_url": "https://github.com/{{UpdateCheck.Repository}}/releases/tag/{{tag}}",
+            "body": "{{body}}",
+            "assets": [
+              { "name": "AloneVpn-Setup-{{tag.TrimStart('v')}}.exe", "size": 1000, "digest": "sha256:{{new string('b', 64)}}",
+                "browser_download_url": "https://github.com/{{UpdateCheck.Repository}}/releases/download/{{tag}}/AloneVpn-Setup-{{tag.TrimStart('v')}}.exe" }
+            ]
+          }
+          """;
+
+    [Fact]
+    public void Every_version_in_between_is_presented_and_the_newest_is_installed()
+    {
+        // As GitHub lists them: in the order they were created, which need not be the order of the versions.
+        var json = "[" + string.Join(",",
+            Release("v0.2.2", "- ikinci\\n## Sunucu tarafı\\n- sunucuyu güncelleyin"),
+            Release("v0.3.0", "- üçüncü"),
+            Release("v0.4.0", "- hazır değil", "\"draft\": false, \"prerelease\": true"),
+            Release("v0.2.1", "- birinci"),
+            Release("v0.2.0", "- şu anki"),
+            Release("v0.1.0", "- eski")) + "]";
+
+        var update = UpdateCheck.Parse(json, "0.2.0");
+
+        Assert.NotNull(update);
+        Assert.Equal("0.3.0", update.Version);
+        Assert.EndsWith("/v0.3.0/AloneVpn-Setup-0.3.0.exe", update.InstallerUrl);
+        Assert.Equal(["0.3.0", "0.2.2", "0.2.1"], update.Releases!.Select(r => r.Version).ToArray());
+        Assert.Equal("üçüncü", update.Releases![0].Changes.Single().Text);
+
+        // The newest version needs nothing on the server, but one on the way to it does.
+        Assert.True(update.NeedsServerChange);
+        Assert.Equal("sunucuyu güncelleyin", update.Releases[1].ServerSteps.Single().Text);
+    }
+
+    [Fact]
+    public void A_list_without_a_newer_version_is_no_update()
+    {
+        var json = "[" + Release("v0.2.0", "- şu anki") + "," + Release("v0.1.0", "- eski") + "]";
+
+        Assert.Null(UpdateCheck.Parse(json, "0.2.0"));
+        Assert.Null(UpdateCheck.Parse("[]", "0.2.0"));
+        Assert.Null(UpdateCheck.Parse("[3, \"x\", null]", "0.2.0"));
+    }
+
+    [Fact]
+    public void A_single_release_carries_its_notes_too()
+    {
+        var update = UpdateCheck.Parse(Release("v0.3.0", "- tek"), "0.2.0");
+
+        Assert.Equal("tek", update!.Releases!.Single().Changes.Single().Text);
+        Assert.False(update.NeedsServerChange);
     }
 }

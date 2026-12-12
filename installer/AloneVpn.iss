@@ -48,6 +48,7 @@ OutputBaseFilename=AloneVpn-Setup-{#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\src\AloneVpn.App\Assets\alonevpn.ico
 UninstallDisplayIcon={app}\AloneVpnApp.exe
 UninstallDisplayName=AloneVpn
 CloseApplications=yes

@@ -144,15 +144,18 @@ scripts\build-setup.ps1              # artifacts\setup\AloneVpn-Setup-<sürüm>.
 
 ### Güncellemeler
 
-Uygulama açılırken (ve açık kaldıkça günde bir kez) GitHub'daki son sürüme bakar; daha yenisi varsa pencerenin üstünde haber verir. Hiçbir şey kendiliğinden kurulmaz, seçim kullanıcınındır:
+Uygulama açılırken (ve açık kaldıkça günde bir kez) GitHub'daki sürümlere bakar. Daha yenisi varsa "Güncellemeler" sekmesinde bir işaret belirir ve pencerenin üstünde tek satırlık bir bildirim çıkar. Hiçbir şey kendiliğinden kurulmaz, seçim kullanıcınındır.
 
+"Güncellemeler" sekmesi yeni sürümü tanıtır:
+
+- **Neler değişti**: sürümün GitHub'daki açıklaması. Birkaç sürüm geride kalındıysa aradaki sürümlerin hepsi listelenir.
+- **Sunucu tarafı**: güncelleme VPN sunucusunda da bir değişiklik gerektiriyorsa ayrı, sarı bir kutuda anlatılır.
 - **Güncelle**: setup dosyasını indirir, GitHub'ın o dosya için kaydettiği SHA-256 özetiyle doğrular ve çalıştırır. Kurulum bir kez yönetici onayı ister, servisi yeniler ve uygulamayı yeniden açar; bu sırada VPN bağlantısı kısa süre kesilir.
-- **Daha sonra**: bildirimi kapatır; bir sonraki açılışta yeniden gösterilir.
-- **Bu sürümü atla**: o sürüm bir daha hatırlatılmaz, sonraki sürümler yine bildirilir.
+- **Bu sürümü atla**: o sürüm için işaret ve bildirim gösterilmez, sonraki sürümler yine bildirilir. Sürüm sekmede durmaya devam eder; aynı düğme ("Yeniden hatırlat") kararı geri alır.
 
-Denetim, "Sorun giderme" sekmesindeki "Yeni sürüm çıktığında haber ver" kutusuyla tümüyle kapatılabilir; aynı yerdeki "Güncellemeleri denetle" düğmesi elle bakar. Denetim sırasında GitHub'a yalnızca programın adı ve sürümü gider. Linux ve macOS'ta kurulum dosyası olmadığı için bildirim indirme sayfasını açar.
+Denetim aynı sekmedeki "Yeni sürüm çıktığında haber ver" kutusuyla tümüyle kapatılabilir; "Güncellemeleri denetle" düğmesi elle bakar. Denetim sırasında GitHub'a yalnızca programın adı ve sürümü gider. Linux ve macOS'ta kurulum dosyası olmadığı için düğme indirme sayfasını açar.
 
-Bir sürümün bildirilmesi için GitHub'da herkese açık bir "release" olması gerekir: etiketi `v<sürüm>` (ör. `v0.3.0`), taslak ya da ön sürüm değil, eki `AloneVpn-Setup-<sürüm>.exe`. Depo gizliyken sürümler dışarıdan görünmez; uygulama bunu "güncelleme yok" sayar.
+Sürüm yayınlarken: etiket `v<sürüm>` (ör. `v0.3.0`), taslak ya da ön sürüm değil, eki `AloneVpn-Setup-<sürüm>.exe`. Açıklama Markdown olarak yazılır; sunucuda yapılması gerekenler `## Sunucu tarafı` başlığı altına konur, uygulama o başlığın altını ayrı gösterir. Böyle bir başlık yoksa sürüm sunucuda değişiklik gerektirmiyor sayılır.
 
 ## Masaüstü uygulaması (Windows)
 
