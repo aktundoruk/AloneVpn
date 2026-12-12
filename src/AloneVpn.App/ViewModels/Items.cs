@@ -6,10 +6,11 @@ namespace AloneVpn.App.ViewModels;
 /// <summary>A profile row. Each row carries its own command so the list needs no knowledge of its owner.</summary>
 public sealed class ProfileItem
 {
-    public ProfileItem(ProfileDto profile, Func<ProfileItem, Task> delete)
+    public ProfileItem(ProfileDto profile, Func<ProfileItem, Task> delete, Action<ProfileItem> edit)
     {
         Profile = profile;
         DeleteCommand = new AsyncRelayCommand(() => delete(this));
+        EditCommand = new RelayCommand(() => edit(this));
     }
 
     public ProfileDto Profile { get; }
@@ -25,6 +26,7 @@ public sealed class ProfileItem
     };
 
     public IAsyncRelayCommand DeleteCommand { get; }
+    public IRelayCommand EditCommand { get; }
 
     public override string ToString() => Name;
 }

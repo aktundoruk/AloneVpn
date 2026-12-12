@@ -47,18 +47,49 @@ public partial class App : Application
             }
 
             window.DataContext = viewModel;
-            desktop.MainWindow = window;
 
-            // Windows: closing the window leaves the app beside the clock. A run that
-            // only takes a picture of itself is left alone.
-            if (OperatingSystem.IsWindows()
-                && Environment.GetEnvironmentVariable("ALONEVPN_APP_SNAPSHOT") is not { Length: > 0 })
+            // Windows: the app can start with the system, and closing its window leaves
+            // it beside the clock.
+            var background = false;
+            if (OperatingSystem.IsWindows())
             {
-                var presence = new BackgroundPresence(this, desktop, window, viewModel, settings);
-                viewModel.Exit = presence.Exit;
-                if (Program.Instance is { } instance)
-                    instance.Activated += () => Dispatcher.UIThread.Post(presence.Show);
+                if (demo is { Length: > 0 })
+                {
+                    var listed = false; // the demo never touches the real start-up list
+                    viewModel.UseStartup(() => listed, value => listed = value);
+                }
+                else if (Environment.ProcessPath is { } executable)
+                {
+                    var entry = new StartupEntry();
+                    viewModel.UseStartup(
+                        () => entry.IsEnabledFor(executable),
+                        value =>
+                        {
+                            if (value)
+                                entry.Enable(executable);
+                            else
+                                entry.Disable();
+                        });
+                }
+
+                // A run that only takes a picture of itself is left as a plain window.
+                if (Environment.GetEnvironmentVariable("ALONEVPN_APP_SNAPSHOT") is not { Length: > 0 })
+                {
+                    var presence = new BackgroundPresence(this, desktop, window, viewModel, settings);
+                    viewModel.Exit = presence.Exit;
+                    viewModel.HasBackgroundMode = true;
+                    if (Program.Instance is { } instance)
+                        instance.Activated += () => Dispatcher.UIThread.Post(presence.Show);
+
+                    // Started by Windows at sign-in: stay beside the clock until asked for.
+                    background = desktop.Args?.Contains(StartupEntry.BackgroundArgument) == true;
+                }
             }
+
+            if (background)
+                viewModel.SetWindowVisible(false);
+            else
+                desktop.MainWindow = window; // the lifetime shows it
 
             viewModel.Start();
 
@@ -73,6 +104,7 @@ public partial class App : Application
     /// (see scripts/capture-window.ps1); they do nothing in normal use.
     ///   ALONEVPN_APP_TAB=n          open on the n-th tab
     ///   ALONEVPN_APP_NEWPROFILE=1   open the new-profile form
+    ///   ALONEVPN_APP_EDITPROFILE=1  open the edit form of the first server
     ///   ALONEVPN_APP_SNAPSHOT=path  save a picture of the window after a moment, then exit
     ///   ALONEVPN_APP_DEMO=scenario  show made-up data instead of asking the service (see DemoControlClient)
     ///   ALONEVPN_APP_NOTICE=1       with SNAPSHOT: take the picture of the "stays in the background" notice instead
@@ -82,8 +114,11 @@ public partial class App : Application
     {
         if (Environment.GetEnvironmentVariable("ALONEVPN_APP_DEMO") is { Length: > 0 })
             viewModel.PrefillTrendForDemo();
-        if (int.TryParse(Environment.GetEnvironmentVariable("ALONEVPN_APP_TAB"), out var tab) && tab is >= 0 and <= 3)
+        if (int.TryParse(Environment.GetEnvironmentVariable("ALONEVPN_APP_TAB"), out var tab) && tab is >= 0 and <= 4)
             viewModel.SelectedTabIndex = tab;
+        if (Environment.GetEnvironmentVariable("ALONEVPN_APP_EDITPROFILE") == "1")
+            DispatcherTimer.RunOnce( // once the list of servers has arrived
+                () => viewModel.Profiles.FirstOrDefault()?.EditCommand.Execute(null), TimeSpan.FromSeconds(1));
         if (Environment.GetEnvironmentVariable("ALONEVPN_APP_NEWPROFILE") == "1")
             viewModel.StartNewProfileCommand.Execute(null);
 

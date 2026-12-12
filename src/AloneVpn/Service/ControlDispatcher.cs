@@ -65,6 +65,17 @@ internal sealed class ControlDispatcher(ITunnelController tunnel, ServiceStore s
                 return store.Import(import.Name ?? "", import.Content ?? "");
             }
 
+            case Methods.UpdateProfile:
+            {
+                var update = Parameters<UpdateProfileRequest>(request);
+                var status = tunnel.Status();
+                // Renaming is harmless at any time; the settings of a tunnel that is up are not swapped under it.
+                if (update.Content is not null
+                    && status.Phase != TunnelPhase.Disconnected && status.ProfileId == update.ProfileId)
+                    throw new UserError("Kullanımdaki sunucunun bağlantı bilgileri değiştirilemez; önce bağlantıyı kesin.");
+                return store.Update(update.ProfileId, update.Name, update.Content);
+            }
+
             case Methods.DeleteProfile:
             {
                 var profileId = Parameters<ProfileIdRequest>(request).ProfileId;

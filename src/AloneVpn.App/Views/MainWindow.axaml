@@ -510,6 +510,76 @@
                         </ScrollViewer>
                     </DockPanel>
 
+                    <!-- Changing a server that is already on the list -->
+                    <DockPanel IsVisible="{Binding IsEditingProfile}">
+                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Classes="heading" Text="Sunucuyu düzenle" />
+                                <TextBlock Classes="muted" Margin="0,4,0,0" Text="{Binding EditServerText}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0" Content="Vazgeç"
+                                    Command="{Binding CancelEditProfileCommand}" />
+                            <Button Grid.Column="2" Classes="accent" VerticalAlignment="Top" Margin="8,0,0,0"
+                                    Content="Kaydet" Command="{Binding SaveEditedProfileCommand}"
+                                    IsEnabled="{Binding CanFetch}" />
+                        </Grid>
+
+                        <ScrollViewer>
+                            <StackPanel Spacing="10" Margin="0,0,16,0">
+                                <Grid ColumnDefinitions="160,*">
+                                    <TextBlock VerticalAlignment="Center" Text="Görünen ad" />
+                                    <TextBox Grid.Column="1" Text="{Binding EditName}" />
+                                </Grid>
+                                <Grid ColumnDefinitions="160,*">
+                                    <TextBlock VerticalAlignment="Center" Text="Kullanıcı adı" />
+                                    <TextBox Grid.Column="1" Text="{Binding EditUsername}" />
+                                </Grid>
+                                <Grid ColumnDefinitions="160,*">
+                                    <TextBlock VerticalAlignment="Center" Text="Parola" />
+                                    <TextBox Grid.Column="1" PasswordChar="•" Text="{Binding EditPassword}"
+                                             Watermark="{Binding EditPasswordHint}" />
+                                </Grid>
+                                <Grid ColumnDefinitions="160,*">
+                                    <TextBlock VerticalAlignment="Center" Text="Sunucu adresi" />
+                                    <TextBox Grid.Column="1" Text="{Binding EditHost}" />
+                                </Grid>
+                                <TextBlock Classes="muted"
+                                           Text="Adresi değiştirirseniz bağlantı bilgileri yeni adresteki sunucudan yeniden alınır; bunun için parolayı da girmeniz gerekir. Kayıtlı bağlantı bilgileri güvenlik nedeniyle pencerede gösterilmez." />
+
+                                <TextBlock Classes="muted" IsVisible="{Binding IsFetching}"
+                                           Text="Sunucuya bağlanılıyor…" />
+
+                                <Border Classes="warning" IsVisible="{Binding HasPendingFingerprint}">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock TextWrapping="Wrap"
+                                                   Text="Bu sunucunun kimliği doğrulanamadı; kendi sunucunuzda bu normaldir (kendinden imzalı sertifika). Henüz hiçbir bilgi gönderilmedi. Adresi doğru yazdığınızdan eminseniz devam edin:" />
+                                        <TextBlock FontSize="11" TextWrapping="Wrap"
+                                                   FontFamily="Cascadia Mono,Consolas,Menlo,monospace"
+                                                   Text="{Binding PendingFingerprint}" />
+                                        <Button HorizontalAlignment="Left" Content="Bu sunucuya güven ve devam et"
+                                                Command="{Binding TrustAndSaveEditedCommand}" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border BorderThickness="0,1,0,0" BorderBrush="#33808080" Padding="0,12,0,0" Margin="0,4,0,0">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Classes="heading" Text="Bağlantı bilgilerini yenile" />
+                                        <TextBlock Classes="muted"
+                                                   Text="Sunucu tarafında bir şey değiştiyse (ör. sertifikası yenilendiyse) bilgileri baştan alabilirsiniz. Ad, kullanıcı adı ve kayıtlı parola yerinde kalır." />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Content="Sunucudan yeniden al"
+                                                    Command="{Binding RefetchEditedProfileCommand}"
+                                                    IsEnabled="{Binding CanFetch}"
+                                                    ToolTip.Tip="Adresle eklenen sunucularda çalışır; parolayı girmeniz gerekir." />
+                                            <Button Content=".ovpn dosyasıyla değiştir…"
+                                                    Command="{Binding ReplaceEditedWithFileCommand}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+
                     <!-- The list of profiles -->
                     <DockPanel IsVisible="{Binding ShowProfileList}">
                         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto">
@@ -534,8 +604,11 @@
                                                 <TextBlock Classes="muted" FontSize="12" Text="{Binding Server}" />
                                                 <TextBlock Classes="muted" FontSize="12" Text="{Binding Credentials}" />
                                             </StackPanel>
-                                            <Button Grid.Column="1" VerticalAlignment="Center" Content="Sil"
-                                                    Command="{Binding DeleteCommand}" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                                        VerticalAlignment="Center">
+                                                <Button Content="Düzenle" Command="{Binding EditCommand}" />
+                                                <Button Content="Sil" Command="{Binding DeleteCommand}" />
+                                            </StackPanel>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -547,18 +620,39 @@
                 </Border>
             </TabItem>
 
-            <TabItem Header="Sorun giderme">
-                <DockPanel Margin="0,12,0,0">
-                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-                        <TextBlock Classes="muted" VerticalAlignment="Center"
-                                   Text="Bir şey çalışmıyorsa aşağıdaki kayıtlar nedenini gösterir. Yardım isterken bunları kopyalayıp gönderebilirsiniz; içlerinde parolanız bulunmaz." />
-                        <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Kayıtları kopyala"
-                                Command="{Binding CopyLogCommand}" />
-                    </Grid>
-                    <TextBox IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
-                             FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
-                             Text="{Binding LogText}" />
-                </DockPanel>
+            <TabItem Header="Ayarlar">
+                <ScrollViewer Margin="0,12,0,0">
+                    <Border Classes="card">
+                        <StackPanel Spacing="18">
+
+                            <StackPanel Spacing="6" IsVisible="{Binding CanStartWithSystem}">
+                                <TextBlock Classes="heading" Text="Başlangıç" />
+                                <CheckBox IsChecked="{Binding StartWithSystem}"
+                                          Content="Windows açıldığında AloneVpn'i başlat" />
+                                <TextBlock Classes="muted"
+                                           Text="Uygulama penceresi açılmadan, saatin yanındaki simgelerin arasında başlar. VPN'e kendiliğinden bağlanmaz; bağlanmak için simgeye sağ tıklayın ya da pencereyi açın." />
+                            </StackPanel>
+
+                            <StackPanel Spacing="6" IsVisible="{Binding HasBackgroundMode}">
+                                <TextBlock Classes="heading" Text="Pencere" />
+                                <CheckBox IsChecked="{Binding CloseToTray}"
+                                          Content="Pencere kapatılınca arka planda çalışmaya devam et" />
+                                <TextBlock Classes="muted"
+                                           Text="Açıkken kapat tuşu pencereyi gizler, uygulama saatin yanındaki simgelerde kalır. Kapalıyken kapat tuşu uygulamadan çıkar. VPN bağlantısı her iki durumda da açık kalır." />
+                            </StackPanel>
+
+                            <StackPanel Spacing="6">
+                                <TextBlock Classes="heading" Text="Güncellemeler" />
+                                <CheckBox IsChecked="{Binding CheckForUpdates}"
+                                          Content="Yeni sürüm çıktığında haber ver" />
+                                <TextBlock Classes="muted"
+                                           Text="Uygulama açılırken ve günde bir kez yeni sürüm olup olmadığına bakar. Hiçbir şey kendiliğinden kurulmaz." />
+                            </StackPanel>
+
+                            <TextBlock Classes="muted" FontSize="12" Text="Ayarlar değiştirildiği anda geçerli olur." />
+                        </StackPanel>
+                    </Border>
+                </ScrollViewer>
             </TabItem>
 
             <TabItem>
@@ -634,6 +728,20 @@
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Sorun giderme">
+                <DockPanel Margin="0,12,0,0">
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                        <TextBlock Classes="muted" VerticalAlignment="Center"
+                                   Text="Bir şey çalışmıyorsa aşağıdaki kayıtlar nedenini gösterir. Yardım isterken bunları kopyalayıp gönderebilirsiniz; içlerinde parolanız bulunmaz." />
+                        <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Kayıtları kopyala"
+                                Command="{Binding CopyLogCommand}" />
+                    </Grid>
+                    <TextBox IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                             FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
+                             Text="{Binding LogText}" />
+                </DockPanel>
             </TabItem>
         </TabControl>
     </DockPanel>

@@ -126,7 +126,8 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>Starts polling the service. Called once the window exists.</summary>
     public void Start()
     {
-        _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => _ = RefreshAsync());
+        _timer = new DispatcherTimer(
+            _windowVisible ? VisibleInterval : HiddenInterval, DispatcherPriority.Background, (_, _) => _ = RefreshAsync());
         _timer.Start();
         _ = RefreshAsync();
         _ = RefreshRunningAppsAsync();
@@ -279,7 +280,7 @@ public partial class MainViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowProfileList))]
     private bool _isCreatingProfile;
 
-    public bool ShowProfileList => !IsCreatingProfile;
+    public bool ShowProfileList => !IsCreatingProfile && !IsEditingProfile;
 
     [ObservableProperty] private string _newName = "";
     [ObservableProperty] private string _newHost = "";
@@ -494,7 +495,7 @@ public partial class MainViewModel : ViewModelBase
 
         Profiles.Clear();
         foreach (var profile in profiles)
-            Profiles.Add(new ProfileItem(profile, DeleteProfileAsync));
+            Profiles.Add(new ProfileItem(profile, DeleteProfileAsync, StartEditProfile));
         SelectedProfile = Profiles.FirstOrDefault(p => p.Id == select) ?? Profiles.FirstOrDefault();
         RaiseLayoutProperties();
     }

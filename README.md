@@ -168,6 +168,8 @@ Uygulamada: `.ovpn` profili içe aktarma, kullanıcı adı/parola (Windows DPAPI
 
 Pencereyi kapatmak uygulamayı kapatmaz: AloneVpn saatin yanındaki simgelerin arasına yerleşir ve bunu ilk kapatışta bir kez bildirir. Simgeye tıklamak pencereyi geri getirir; sağ tık menüsünden bağlanıp bağlantıyı kesebilir, "Çıkış" ile uygulamayı tamamen kapatabilir ya da "Pencere kapatılınca arka planda çalış" seçeneğini kapatabilirsin. Uygulamadan çıkmak VPN bağlantısını kesmez; tünel servise aittir. Uygulama gizliyken yeniden başlatılırsa ikinci bir kopya açılmaz, mevcut pencere öne gelir. Pencere gizliyken servise saniyede bir yerine beş saniyede bir sorulur. (Bu davranış şimdilik yalnızca Windows'tadır.)
 
+"Ayarlar" sekmesinde: **Windows açıldığında AloneVpn'i başlat** (uygulama penceresi açılmadan saatin yanındaki simgelerde başlar; kullanıcıya özeldir, yönetici onayı istemez, istenince kapatılır), pencere kapatılınca arka planda çalışma ve yeni sürüm bildirimi. "Sunucular" sekmesindeki **Düzenle** ile bir sunucunun adı, kullanıcı adı ve parolası değiştirilebilir; adres değiştirilirse ya da "Sunucudan yeniden al" denirse bağlantı bilgileri sunucudan baştan alınır, `.ovpn` ile eklenen sunucu başka bir dosyayla değiştirilebilir. Kayıtlı profilin kendisi (özel anahtar içerebilir) pencereye hiç verilmez.
+
 ```powershell
 scripts\publish-windows.ps1          # artifacts\app-win-x64 klasörünü üretir
 artifacts\app-win-x64\AloneVpnApp.exe
@@ -225,6 +227,10 @@ Proxy ayarı olan programlar (tarayıcı, Telegram vb.) ProxiFyre olmadan da do�
 - DNS programa göre ayrılamaz: ya normal hattan gider (varsayılan) ya da `dnsThroughTunnel` ile tüm makine için tünelden.
 - Windows Packet Filter kişisel kullanım için ücretsizdir; ticari dağıtım ayrı lisans ister.
 - WinDivert bilinçli olarak kullanılmadı: Windows Defender paketi `Misleading:Win32/Malgent!AMTB` olarak silip engelliyor.
+
+### Güvenlik güncellemeleri
+
+Programlar .NET çalışma ortamını kendi içlerinde taşır; bu yüzden Windows Update onu yamalamaz. Bir .NET güvenlik düzeltmesi kullanıcılara ancak o düzeltmeyle derlenmiş yeni bir AloneVpn sürümüyle ulaşır. Paketlenecek sürüm `Directory.Build.props` içinde yazılıdır ve `scripts\build-setup.ps1`, Microsoft daha yeni bir yama yayınlamışsa setup üretmeyi reddeder. Yeni bir .NET yaması çıktığında: sürümü o dosyada güncelle, testleri çalıştır, yeni AloneVpn sürümü yayınla.
 
 ## Geliştirme
 

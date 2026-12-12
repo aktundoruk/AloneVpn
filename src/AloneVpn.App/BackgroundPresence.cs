@@ -54,13 +54,11 @@ internal sealed class BackgroundPresence
         _stayItem = new NativeMenuItem("Pencere kapatılınca arka planda çalış")
         {
             ToggleType = MenuItemToggleType.CheckBox,
-            IsChecked = settings.CloseToTray,
+            IsChecked = viewModel.CloseToTray,
         };
         _stayItem.Click += (_, _) =>
         {
-            _settings.CloseToTray = !_settings.CloseToTray;
-            _settings.Save();
-            _stayItem.IsChecked = _settings.CloseToTray;
+            _viewModel.CloseToTray = !_viewModel.CloseToTray; // saved by the view model; the tick follows below
         };
         var quit = new NativeMenuItem("Çıkış");
         quit.Click += (_, _) => Exit();
@@ -110,7 +108,7 @@ internal sealed class BackgroundPresence
             return;
 
         e.Cancel = true;
-        if (!_settings.CloseToTray)
+        if (!_viewModel.CloseToTray)
         {
             Exit();
             return;
@@ -147,7 +145,7 @@ internal sealed class BackgroundPresence
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(MainViewModel.Status) or nameof(MainViewModel.ServiceAvailable)
-            or nameof(MainViewModel.HasProfiles))
+            or nameof(MainViewModel.HasProfiles) or nameof(MainViewModel.CloseToTray))
             Reflect();
     }
 
@@ -159,5 +157,6 @@ internal sealed class BackgroundPresence
         _icon.ToolTipText = _viewModel.TrayText;
         _connectItem.Header = _viewModel.ConnectButtonText;
         _connectItem.IsEnabled = _viewModel.ShowConnectButton || _viewModel.ShowDisconnectButton;
+        _stayItem.IsChecked = _viewModel.CloseToTray;
     }
 }

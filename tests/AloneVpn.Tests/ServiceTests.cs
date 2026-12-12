@@ -362,3 +362,139 @@ public class ServiceStoreTests : IDisposable
         Assert.EndsWith(" d", Assert.Single(newer));
     }
 }
+
+public class ProfileUpdateTests : IDisposable
+{
+    private const string Profile = "client\nremote vpn.example.net 1194 udp\nauth-user-pass\n";
+    private const string Moved = "client\nremote 203.0.113.5 443 tcp\nauth-user-pass\nup evil.bat\n";
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "alonevpn-test-" + Guid.NewGuid().ToString("N"));
+    private readonly ServiceStore _store;
+    private readonly FakeTunnel _tunnel = new();
+    private readonly ControlDispatcher _dispatcher;
+
+    public ProfileUpdateTests()
+    {
+        _store = new ServiceStore(_directory, new FakeProtector());
+        _dispatcher = new ControlDispatcher(_tunnel, _store, new LogBuffer());
+    }
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    private Response Call(string method, object? parameters = null)
+    {
+        var request = new Request(7, method,
+            parameters is null ? null : JsonSerializer.SerializeToElement(parameters, Protocol.Json));
+        return JsonSerializer.Deserialize<Response>(
+            _dispatcher.Handle(JsonSerializer.Serialize(request, Protocol.Json)), Protocol.Json)!;
+    }
+
+    [Fact]
+    public void Renaming_keeps_everything_else()
+    {
+        var id = _store.Import("Ev", Profile).Profile.Id;
+        _store.SetCredentials(id, "kullanici", "parola-1");
+
+        var updated = _store.Update(id, "  İş yeri  ", null);
+
+        Assert.Equal("İş yeri", updated.Profile.Name);
+        Assert.Equal(id, updated.Profile.Id);
+        Assert.Equal("vpn.example.net:1194", updated.Profile.Server);
+        Assert.True(updated.Profile.HasCredentials);
+        Assert.Empty(updated.RemovedDirectives);
+        Assert.Equal("parola-1", _store.Open(id).Password);
+    }
+
+    [Fact]
+    public void New_connection_settings_replace_the_old_and_keep_the_credentials()
+    {
+        var id = _store.Import("Ev", Profile).Profile.Id;
+        _store.SetCredentials(id, "kullanici", "parola-1");
+
+        var updated = _store.Update(id, null, Moved);
+
+        Assert.Equal("Ev", updated.Profile.Name);
+        Assert.Equal("203.0.113.5:443", updated.Profile.Server);
+        Assert.Single(updated.RemovedDirectives); // the script line is reported, as on import
+        var opened = _store.Open(id);
+        Assert.Contains("203.0.113.5", opened.Config.Text);
+        Assert.DoesNotContain("evil", opened.Config.Text);
+        Assert.Equal("kullanici", opened.Username);
+        Assert.Equal("parola-1", opened.Password);
+        Assert.Single(_store.Profiles());
+    }
+
+    [Fact]
+    public void An_update_survives_a_restart()
+    {
+        var id = _store.Import("Ev", Profile).Profile.Id;
+        _store.Update(id, "Yeni ad", Moved);
+
+        var reopened = new ServiceStore(_directory, new FakeProtector());
+
+        var profile = Assert.Single(reopened.Profiles());
+        Assert.Equal("Yeni ad", profile.Name);
+        Assert.Equal("203.0.113.5:443", profile.Server);
+    }
+
+    [Theory]
+    [InlineData("", null)]                              // an empty name
+    [InlineData("a\nb", null)]                          // a control character in the name
+    [InlineData(null, "this is not a profile")]         // no remote line
+    [InlineData(null, null)]                            // nothing to change
+    public void Unusable_updates_are_refused_and_change_nothing(string? name, string? content)
+    {
+        var id = _store.Import("Ev", Profile).Profile.Id;
+
+        Assert.Throws<UserError>(() => _store.Update(id, name, content));
+
+        var profile = Assert.Single(_store.Profiles());
+        Assert.Equal("Ev", profile.Name);
+        Assert.Equal("vpn.example.net:1194", profile.Server);
+    }
+
+    [Fact]
+    public void An_unknown_profile_cannot_be_updated() =>
+        Assert.Throws<UserError>(() => _store.Update("nope", "Ad", null));
+
+    [Fact]
+    public void Protocol_update_changes_name_and_settings()
+    {
+        var id = _store.Import("Ev", Profile).Profile.Id;
+
+        var response = Call(Methods.UpdateProfile, new UpdateProfileRequest(id, "İş", Moved));
+
+        Assert.True(response.Ok, response.Error);
+        var result = response.Result!.Value.Deserialize<ImportProfileResult>(Protocol.Json)!;
+        Assert.Equal("İş", result.Profile.Name);
+        Assert.Equal("203.0.113.5:443", result.Profile.Server);
+    }
+
+    [Fact]
+    public void The_profile_in_use_can_be_renamed_but_not_given_other_settings()
+    {
+        var id = _store.Import("Ev", Profile).Profile.Id;
+        _tunnel.Phase = TunnelPhase.Connected;
+        _tunnel.ProfileId = id;
+
+        var settings = Call(Methods.UpdateProfile, new UpdateProfileRequest(id, null, Moved));
+        var rename = Call(Methods.UpdateProfile, new UpdateProfileRequest(id, "Başka ad"));
+
+        Assert.False(settings.Ok);
+        Assert.Contains("bağlantıyı kesin", settings.Error);
+        Assert.True(rename.Ok, rename.Error);
+        var profile = Assert.Single(_store.Profiles());
+        Assert.Equal("Başka ad", profile.Name);
+        Assert.Equal("vpn.example.net:1194", profile.Server);
+    }
+
+    [Fact]
+    public void Another_profile_can_be_changed_while_one_is_in_use()
+    {
+        var used = _store.Import("Ev", Profile).Profile.Id;
+        var other = _store.Import("İş", Profile).Profile.Id;
+        _tunnel.Phase = TunnelPhase.Connected;
+        _tunnel.ProfileId = used;
+
+        Assert.True(Call(Methods.UpdateProfile, new UpdateProfileRequest(other, null, Moved)).Ok);
+    }
+}

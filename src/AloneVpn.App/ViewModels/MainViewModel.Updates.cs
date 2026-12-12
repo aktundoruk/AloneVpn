@@ -109,6 +109,7 @@ public partial class MainViewModel
     {
         _settings = settings;
         CheckForUpdates = settings.CheckForUpdates;
+        CloseToTray = settings.CloseToTray;
     }
 
     partial void OnCheckForUpdatesChanged(bool value)

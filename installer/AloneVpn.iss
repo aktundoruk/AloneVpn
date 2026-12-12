@@ -91,6 +91,10 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked
 Source: "{#SourceDir}\alonevpn.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\AloneVpnApp.exe"; DestDir: "{app}"; Flags: ignoreversion
 
+[Registry]
+; The app's own "start with Windows" entry (the app writes it, per user) is removed with the program.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "AloneVpn"; ValueType: none; Flags: dontcreatekey uninsdeletevalue
+
 [Icons]
 Name: "{autoprograms}\AloneVpn"; Filename: "{app}\AloneVpnApp.exe"
 Name: "{autodesktop}\AloneVpn"; Filename: "{app}\AloneVpnApp.exe"; Tasks: desktopicon

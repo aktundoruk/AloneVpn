@@ -44,6 +44,9 @@ public static class Methods
     public const string ListProfiles = "profiles.list";
     public const string ImportProfile = "profiles.import";
     public const string DeleteProfile = "profiles.delete";
+
+    /// <summary>Change a profile in place: its name, its connection settings (a new .ovpn text), or both.</summary>
+    public const string UpdateProfile = "profiles.update";
     public const string SetCredentials = "profiles.credentials";
     public const string GetApps = "apps.get";
     public const string SetApps = "apps.set";
@@ -134,6 +137,10 @@ public sealed record ImportProfileRequest(string Name, string Content);
 public sealed record ImportProfileResult(ProfileDto Profile, IReadOnlyList<string> RemovedDirectives);
 
 public sealed record ProfileIdRequest(string ProfileId);
+
+/// <param name="Name">The new display name; null leaves it.</param>
+/// <param name="Content">The new profile text; null leaves the connection settings. Stored credentials are kept either way.</param>
+public sealed record UpdateProfileRequest(string ProfileId, string? Name = null, string? Content = null);
 
 public sealed record CredentialsRequest(string ProfileId, string Username, string Password);
 

@@ -59,17 +59,61 @@ internal sealed class ServiceStore
             return _document.Profiles.Where(p => p.Id == id).Select(ToDto).FirstOrDefault();
     }
 
-    public ImportProfileResult Import(string name, string content)
+    private static string ValidName(string name)
     {
         name = name.Trim();
         if (name.Length is 0 or > 80 || name.Any(char.IsControl))
             throw new UserError("Profil adı 1-80 karakter olmalı.");
+        return name;
+    }
+
+    private static SanitizedProfile ValidContent(string content)
+    {
         if (content.Length > 512 * 1024)
             throw new UserError("Profil dosyası çok büyük.");
 
         var sanitized = ProfileSanitizer.Sanitize(content);
         if (sanitized.Server is null)
             throw new UserError("Bu bir OpenVPN istemci profili gibi görünmüyor: içinde 'remote' satırı yok.");
+        return sanitized;
+    }
+
+    /// <summary>
+    /// Changes a stored profile in place: its name, its connection settings,
+    /// or both. Its id and its stored credentials stay, so whoever refers to
+    /// the profile keeps referring to it.
+    /// </summary>
+    public ImportProfileResult Update(string id, string? name, string? content)
+    {
+        if (name is null && content is null)
+            throw new UserError("Değiştirilecek bir şey belirtilmedi.");
+        if (name is not null)
+            name = ValidName(name);
+        var sanitized = content is null ? null : ValidContent(content);
+
+        lock (_gate)
+        {
+            var record = _document.Profiles.FirstOrDefault(p => p.Id == id)
+                ?? throw new UserError("Profil bulunamadı.");
+            if (content is not null)
+            {
+                // Write-then-rename: a crash leaves either the old profile or the new one.
+                var temporary = ProfilePath(id) + ".tmp";
+                File.WriteAllText(temporary, content);
+                File.Move(temporary, ProfilePath(id), overwrite: true);
+            }
+
+            if (name is not null)
+                record.Name = name;
+            Save();
+            return new ImportProfileResult(ToDto(record), sanitized?.Removed ?? []);
+        }
+    }
+
+    public ImportProfileResult Import(string name, string content)
+    {
+        name = ValidName(name);
+        var sanitized = ValidContent(content);
 
         lock (_gate)
         {

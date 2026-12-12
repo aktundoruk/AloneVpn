@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    The published programs carry their own copy of the .NET runtime (self-contained),
+    so Windows Update never patches it: a security fix in .NET reaches users only
+    through a new AloneVpn release built with the fixed runtime. Left alone, a build
+    packs whatever patch the installed SDK happens to know, which is how 0.2.x shipped
+    10.0.13 while 10.0.16 was current.
+
+    So the patch is named here, for builds that target a specific system (publishing);
+    ordinary builds and the tests keep using the runtime installed on the machine.
+    Keep it at the latest patch of .NET 10: scripts/build-setup.ps1 refuses to build a
+    setup when Microsoft has published a newer one.
+  -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+  </PropertyGroup>
+</Project>
