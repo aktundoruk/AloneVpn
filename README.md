@@ -2,6 +2,35 @@
 
 Yalnızca seçtiğin uygulamaların trafiğini tünele sokan OpenVPN istemcisi. Sistemin geri kalanı normal internet bağlantısını kullanmaya devam eder.
 
+## Önce: bir OpenVPN sunucusu gerekir
+
+AloneVpn yalnızca bir **istemcidir** ve şu an yalnızca **OpenVPN** ile çalışır (WireGuard ve diğer protokoller desteklenmez). İçinde hazır bir sunucu ya da VPN hizmeti yoktur: bağlanacağın bir OpenVPN sunucusunu önce kendin kurmalı ya da güvendiğin birinin sunucusunda hesabın olmalı. Elinde zaten bir sunucu adresi ile kullanıcı adı ve parola, ya da bir `.ovpn` dosyası varsa bu bölümü atlayabilirsin.
+
+### En kısa yol: OpenVPN Access Server
+
+AloneVpn'in "sunucu adresi, kullanıcı adı, parola" ile sunucu eklemesi Access Server ile çalışır ve bu yol denenmiştir. Access Server lisanssız olarak aynı anda **iki bağlantıya** kadar ücretsizdir.
+
+1. **Bir sunucu kirala.** Dış IP adresi olan küçük bir sanal sunucu (VPS) yeterli; işletim sistemi olarak Ubuntu 22.04 / 24.04 LTS ya da Debian 13 seç. Sunucunun bulunduğu ülke, tünele alacağın uygulamaların internete çıkacağı yerdir. Güvenlik duvarında TCP 443, TCP 943 ve UDP 1194 açık olmalı.
+2. **Access Server'ı kur.** Sunucuya SSH ile bağlanıp:
+
+   ```sh
+   sudo apt update && sudo apt upgrade
+   curl -fsS https://packages.openvpn.net/as/install.sh -o /tmp/as-install.sh
+   sudo bash /tmp/as-install.sh --yes
+   ```
+
+   Kurulum bittiğinde ekrana yönetici hesabını (`openvpn`) ve onun için üretilen parolayı yazar; bunu not al.
+3. **Bir kullanıcı oluştur.** Tarayıcıda `https://SUNUCU-ADRESİ:943/admin` adresini aç (sertifika kendinden imzalı olduğu için tarayıcı uyarır; kendi sunucunda bu beklenir). Yönetici hesabıyla girip kullanıcı yönetiminden VPN için bir kullanıcı ve parola tanımla. Ağ ayarlarındaki sunucu adresinin, sunucunun dış IP adresi ya da alan adı olduğunu da kontrol et; istemcilere verilen profil bu adresi kullanır.
+4. **AloneVpn'e ekle.** Uygulamada Sunucular → "Sunucu ekle…" ile sunucu adresini, kullanıcı adını ve parolayı gir. İlk seferde uygulama sunucunun sertifika parmak izini gösterip onay ister (kendinden imzalı sertifikada bu normaldir); onayladıktan sonra profil sunucudan alınır ve "Bağlan" ile bağlanabilirsin.
+
+Güncel ve ayrıntılı anlatım için: [Access Server kurulum belgeleri](https://openvpn.net/as-docs/installation.html), [desteklenen sistemler](https://openvpn.net/as-docs/system-requirements/).
+
+### Başka bir OpenVPN sunucusu
+
+Ücretsiz topluluk sürümüyle kurulmuş bir sunucu ([resmi kurulum rehberi](https://openvpn.net/community-resources/how-to/)) ya da sana `.ovpn` dosyası veren herhangi bir OpenVPN sunucusu da kullanılabilir: Sunucular → ".ovpn dosyasından ekle…" ile dosyayı seç, gerekiyorsa kullanıcı adı ve parolayı gir. Güvenlik nedeniyle dosyadaki betik çalıştıran ve dosya yazan satırlar kullanılmaz; uygulama hangilerini attığını bildirir.
+
+Sunucu tarafında AloneVpn'e özel bir ayar gerekmez: hangi programların tünelden geçeceğine istemci karar verir.
+
 ## Durum
 
 | Platform | Durum |
