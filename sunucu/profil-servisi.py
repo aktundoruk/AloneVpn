@@ -7,6 +7,7 @@ profile. It listens on 127.0.0.1:8443 only; OpenVPN's port-share hands it the
 traffic arriving on TCP 443 that is not OpenVPN.
 """
 import base64
+import socket
 import ssl
 import sys
 import threading
@@ -106,14 +107,42 @@ class Isleyici(BaseHTTPRequestHandler):
         return self._yanit(405, _hata_xml("Method Not Allowed", "Method Not Allowed"))
 
 
+class Sunucu(ThreadingHTTPServer):
+    """Starts TLS in each connection's own thread, with a time limit.
+
+    Wrapping the listening socket instead would run the handshake inside
+    accept(), on the one thread that accepts: a single client that connects and
+    then says nothing would keep everyone else out for as long as it stays.
+    """
+    daemon_threads = True
+
+    def __init__(self, adres, isleyici, baglam: ssl.SSLContext):
+        super().__init__(adres, isleyici)
+        self._baglam = baglam
+
+    def finish_request(self, request, client_address):
+        request.settimeout(Isleyici.timeout)
+        try:
+            tls = self._baglam.wrap_socket(request, server_side=True)
+        except OSError:  # no handshake in time, not TLS at all, or gone
+            return
+        try:
+            super().finish_request(tls, client_address)
+        finally:
+            # wrap_socket took the connection over from `request`, so the
+            # server's own shutdown_request(request) no longer reaches it.
+            try:
+                tls.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+            tls.close()
+
+
 def main():
     baglam = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     baglam.minimum_version = ssl.TLSVersion.TLSv1_2
     baglam.load_cert_chain(TLS_SERTIFIKA, TLS_ANAHTAR)
-    sunucu = ThreadingHTTPServer(ADRES, Isleyici)
-    sunucu.daemon_threads = True
-    sunucu.socket = baglam.wrap_socket(sunucu.socket, server_side=True)
-    sunucu.serve_forever()
+    Sunucu(ADRES, Isleyici, baglam).serve_forever()
 
 
 if __name__ == "__main__":

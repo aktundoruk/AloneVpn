@@ -40,17 +40,23 @@ ad_denetle() {
   [[ $1 != sunucu ]] || hata "'sunucu' adı ayrılmış"
 }
 
-parola_al() {
-  local p1 p2
+# Reads a new password into PAROLA: asked twice on a terminal, one line otherwise.
+# Stores nothing. IFS= keeps spaces at either end, which are part of the password.
+PAROLA=
+parola_oku() {
+  local p2
   if [[ -t 0 ]]; then
-    read -rsp "Parola (en az 8 karakter): " p1; echo >&2
-    read -rsp "Parola (tekrar): " p2; echo >&2
-    [[ $p1 == "$p2" ]] || hata "parolalar aynı değil"
+    IFS= read -rsp "Parola (en az 8 karakter): " PAROLA; echo >&2
+    IFS= read -rsp "Parola (tekrar): " p2; echo >&2
+    [[ $PAROLA == "$p2" ]] || hata "parolalar aynı değil"
   else
-    read -r p1
+    IFS= read -r PAROLA || true   # a last line without a newline is still a password
   fi
-  [[ ${#p1} -ge 8 ]] || hata "parola en az 8 karakter olmalı"
-  printf '%s\n' "$p1" | python3 -I "$LIB/vpnparola.py" ayarla "$1"
+  [[ ${#PAROLA} -ge 8 ]] || hata "parola en az 8 karakter olmalı"
+}
+
+parola_kaydet() {
+  printf '%s\n' "$PAROLA" | python3 -I "$LIB/vpnparola.py" ayarla "$1"
 }
 
 crl_yenile() {
@@ -109,10 +115,13 @@ case $komut in
     ad_denetle "$ad"
     adres_gerekli
     [[ ! -e $ERSA/pki/issued/$ad.crt ]] || hata "'$ad' zaten var"
+    # Before anything is created: a mistyped or too short password must not
+    # leave a certificate behind that "ekle" then refuses to create again.
+    parola_oku
     (cd "$ERSA" && ./easyrsa build-client-full "$ad" nopass >/dev/null 2>&1) || hata "sertifika oluşturulamadı"
     install -d -m 700 "$ERSA/pki/tc2"
     openvpn --tls-crypt-v2 "$SRV/tc2-sunucu.key" --genkey tls-crypt-v2-client "$ERSA/pki/tc2/$ad.key" >/dev/null
-    parola_al "$ad"
+    parola_kaydet "$ad"
     profil_yaz "$ad"
     echo "'$ad' eklendi."
     echo "AloneVpn: Sunucular > Sunucu ekle > adres: $SUNUCU_ADRESI, kullanıcı adı: $ad ve bu parola."
@@ -121,7 +130,8 @@ case $komut in
   parola)
     ad_denetle "$ad"
     python3 -I "$LIB/vpnparola.py" var "$ad" || hata "'$ad' yok"
-    parola_al "$ad"
+    parola_oku
+    parola_kaydet "$ad"
     echo "'$ad' kullanıcısının parolası değişti."
     ;;
   sil)
