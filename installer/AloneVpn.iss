@@ -218,11 +218,14 @@ begin
   end;
 end;
 
-{ An update replaces the service's own file, so the service has to stop first. }
+{ An update replaces both programs' files. The app may be running unseen beside
+  the clock, where closing its window only hides it, so it is ended outright
+  (it keeps nothing unsaved); the service has to stop as well. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
 begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/im AloneVpnApp.exe /f', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Exec(ExpandConstant('{sys}\net.exe'), 'stop AloneVpnService', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Result := '';
 end;

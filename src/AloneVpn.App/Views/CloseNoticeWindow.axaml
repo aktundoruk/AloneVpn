@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AloneVpn.App.Views.CloseNoticeWindow"
+        Icon="/Assets/alonevpn.ico"
+        Title="AloneVpn"
+        Width="480" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+
+    <!-- Shown once, the first time the main window is closed. -->
+    <StackPanel Margin="24" Spacing="14">
+        <TextBlock FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"
+                   Text="AloneVpn arka planda çalışmaya devam edecek" />
+        <TextBlock TextWrapping="Wrap"
+                   Text="Pencereyi kapattığınızda AloneVpn kapanmaz; saatin yanındaki simgelerin arasına yerleşir. Simgeyi göremiyorsanız oradaki ^ okuna basın." />
+        <TextBlock TextWrapping="Wrap"
+                   Text="Simgeye tıklayarak pencereyi yeniden açabilir, sağ tıklayarak bağlanabilir ya da “Çıkış” ile uygulamayı tamamen kapatabilirsiniz." />
+        <TextBlock Opacity="0.7" TextWrapping="Wrap"
+                   Text="Uygulamadan çıkmak VPN bağlantısını kesmez; kesmek için “Bağlantıyı kes” düğmesini kullanın. Bu bilgi yalnızca bir kez gösterilir." />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
+            <Button Content="Tamamen kapat" Click="OnQuit" />
+            <Button Classes="accent" IsDefault="True" MinWidth="90" HorizontalContentAlignment="Center"
+                    Content="Tamam" Click="OnStay" />
+        </StackPanel>
+    </StackPanel>
+</Window>

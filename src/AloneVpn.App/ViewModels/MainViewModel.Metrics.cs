@@ -129,6 +129,9 @@ public partial class MainViewModel
               $"{DisplayFormat.Count(metrics.PacketsOut!.Value)} paket gönderildi"
             : "";
 
+        if (!_windowVisible)
+            return; // the chart is a minute of once-a-second samples; a hidden window asks less often
+
         _downTrend.Add(metrics.DownBytesPerSecond);
         if (_downTrend.Count > TrendSamples)
             _downTrend.RemoveAt(0);

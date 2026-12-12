@@ -32,6 +32,7 @@ public partial class App : Application
                 CopyText = text => window.Clipboard?.SetTextAsync(text) ?? Task.CompletedTask,
                 Exit = () => desktop.Shutdown(),
             };
+            var settings = AppSettings.InMemory();
             if (demo is { Length: > 0 })
             {
                 // Nothing is asked of the network and nothing is saved while showing made-up data.
@@ -41,11 +42,24 @@ public partial class App : Application
             }
             else
             {
-                viewModel.UseSettings(AppSettings.Load());
+                settings = AppSettings.Load();
+                viewModel.UseSettings(settings);
             }
 
             window.DataContext = viewModel;
             desktop.MainWindow = window;
+
+            // Windows: closing the window leaves the app beside the clock. A run that
+            // only takes a picture of itself is left alone.
+            if (OperatingSystem.IsWindows()
+                && Environment.GetEnvironmentVariable("ALONEVPN_APP_SNAPSHOT") is not { Length: > 0 })
+            {
+                var presence = new BackgroundPresence(this, desktop, window, viewModel, settings);
+                viewModel.Exit = presence.Exit;
+                if (Program.Instance is { } instance)
+                    instance.Activated += () => Dispatcher.UIThread.Post(presence.Show);
+            }
+
             viewModel.Start();
 
             ApplyDeveloperSwitches(desktop, window, viewModel);
@@ -61,6 +75,7 @@ public partial class App : Application
     ///   ALONEVPN_APP_NEWPROFILE=1   open the new-profile form
     ///   ALONEVPN_APP_SNAPSHOT=path  save a picture of the window after a moment, then exit
     ///   ALONEVPN_APP_DEMO=scenario  show made-up data instead of asking the service (see DemoControlClient)
+    ///   ALONEVPN_APP_NOTICE=1       with SNAPSHOT: take the picture of the "stays in the background" notice instead
     /// </summary>
     private static void ApplyDeveloperSwitches(
         IClassicDesktopStyleApplicationLifetime desktop, Window window, MainViewModel viewModel)
@@ -75,12 +90,20 @@ public partial class App : Application
         if (Environment.GetEnvironmentVariable("ALONEVPN_APP_SNAPSHOT") is not { Length: > 0 } snapshot)
             return;
 
+        // The window the picture is taken of.
+        Window subject = window;
+        if (Environment.GetEnvironmentVariable("ALONEVPN_APP_NOTICE") == "1")
+        {
+            subject = new CloseNoticeWindow();
+            subject.Show();
+        }
+
         DispatcherTimer.RunOnce(() =>
         {
-            var size = new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height);
+            var size = new PixelSize((int)subject.Bounds.Width, (int)subject.Bounds.Height);
             using (var bitmap = new RenderTargetBitmap(size, new Vector(96, 96)))
             {
-                bitmap.Render(window);
+                bitmap.Render(subject);
                 using var file = File.Create(snapshot);
                 bitmap.Save(file);
             }

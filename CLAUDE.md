@@ -38,6 +38,7 @@ tests/integration/run.sh <alonevpn>               # the foreground CLI
 - `ALONEVPN_PIPE`, `ALONEVPN_SOCKET`, `ALONEVPN_DATA_DIR` run a test service beside an installed one. Do not start a second service on the default pipe.
 - To look at the app: `ALONEVPN_APP_SNAPSHOT=<file.png>` makes it save a picture of its window after 3 s and exit; `ALONEVPN_APP_TAB=n` (0-3) and `ALONEVPN_APP_NEWPROFILE=1` choose what is shown. `ALONEVPN_APP_DEMO=connected|disconnected|empty|outdated|update` replaces the service with made-up data (`DemoControlClient`), so any state can be looked at without a VPN or admin rights.
 - Traffic figures (`MetricsDto` in the status) are computed only when a status request arrives: counters at most once a second, a latency probe at most every ten. Nothing runs on a timer, so a closed window costs nothing. The app and the service carry the same version; when they differ the app offers to update the service.
+- On Windows, closing the window only hides the app beside the clock (`BackgroundPresence`: tray icon, menu, the one-time notice `CloseNoticeWindow`); the user can turn that off from the icon's menu. While hidden the app asks the service every 5 s instead of every second. Only one copy runs per session (`SingleInstance`); a second start makes the first show its window. The demo mode runs under a name of its own, and a snapshot run is exempt from both, so neither disturbs an installed app that is running. Setup ends the app (`taskkill`) before replacing files, because asking it to close would only hide it.
 
 ## Updates
 

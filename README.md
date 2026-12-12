@@ -166,6 +166,8 @@ Sürüm yayınlarken: etiket `v<sürüm>` (ör. `v0.3.0`), taslak ya da ön sür
 
 Uygulamada: `.ovpn` profili içe aktarma, kullanıcı adı/parola (Windows DPAPI ile şifreli saklanır, düz metin dosya yok), bağlan/kes, tünele alınacak programları çalışanlar arasından ya da dosyadan seçme ve günlük.
 
+Pencereyi kapatmak uygulamayı kapatmaz: AloneVpn saatin yanındaki simgelerin arasına yerleşir ve bunu ilk kapatışta bir kez bildirir. Simgeye tıklamak pencereyi geri getirir; sağ tık menüsünden bağlanıp bağlantıyı kesebilir, "Çıkış" ile uygulamayı tamamen kapatabilir ya da "Pencere kapatılınca arka planda çalış" seçeneğini kapatabilirsin. Uygulamadan çıkmak VPN bağlantısını kesmez; tünel servise aittir. Uygulama gizliyken yeniden başlatılırsa ikinci bir kopya açılmaz, mevcut pencere öne gelir. Pencere gizliyken servise saniyede bir yerine beş saniyede bir sorulur. (Bu davranış şimdilik yalnızca Windows'tadır.)
+
 ```powershell
 scripts\publish-windows.ps1          # artifacts\app-win-x64 klasörünü üretir
 artifacts\app-win-x64\AloneVpnApp.exe

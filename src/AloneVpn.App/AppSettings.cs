@@ -19,6 +19,12 @@ internal sealed class AppSettings
     /// <summary>A version the user chose not to be reminded of. A later one is announced again.</summary>
     public string? SkippedVersion { get; set; }
 
+    /// <summary>Closing the window leaves the app running beside the clock instead of ending it (Windows).</summary>
+    public bool CloseToTray { get; set; } = true;
+
+    /// <summary>The user has been told once what closing the window does.</summary>
+    public bool CloseNoticeShown { get; set; }
+
     private static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AloneVpn", "settings.json");
 
