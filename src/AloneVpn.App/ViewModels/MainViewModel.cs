@@ -140,6 +140,7 @@ public partial class MainViewModel : ViewModelBase
 
     private async Task RefreshAsync()
     {
+        CheckForUpdatesWhenDue();
         if (_refreshing)
             return;
         _refreshing = true;

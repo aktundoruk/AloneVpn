@@ -11,7 +11,8 @@ namespace AloneVpn.App;
 ///   disconnected  one server, not connected
 ///   empty         first start: no server yet
 ///   outdated      connected to a service of an older version
-/// Nothing the user does in this mode reaches a real service.
+///   update        connected, and a newer version has been published
+/// Nothing the user does in this mode reaches a real service or the network.
 /// </summary>
 internal sealed class DemoControlClient(string scenario) : ControlClient
 {
@@ -65,6 +66,13 @@ internal sealed class DemoControlClient(string scenario) : ControlClient
             TunnelPhase.Connected, "demo", "Ev", "10.8.0.2", _since, null, 1080, true, true, true, version,
             LaunchesApps: false, metrics);
     }
+
+    /// <summary>What the update check finds in the given scenario.</summary>
+    internal static AvailableUpdate? Update(string scenario) => scenario == "update"
+        ? new AvailableUpdate("9.9.0", $"https://github.com/{UpdateCheck.Repository}/releases",
+            $"https://github.com/{UpdateCheck.Repository}/releases/download/v9.9.0/AloneVpn-Setup-9.9.0.exe",
+            new string('0', 64), 1)
+        : null;
 
     /// <summary>A plausible-looking download rate that varies from second to second.</summary>
     internal static double DemoRate(int tick) =>

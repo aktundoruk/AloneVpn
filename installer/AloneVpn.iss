@@ -34,6 +34,7 @@ AppId={{6E1B6C0F-3B0A-4E8E-9D5C-A1F0E5C7A2D4}
 AppName=AloneVpn
 AppVersion={#AppVersion}
 AppPublisher=AloneVpn
+VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\AloneVpn
 DisableProgramGroupPage=yes
 DisableDirPage=yes
@@ -95,6 +96,10 @@ Name: "{autodesktop}\AloneVpn"; Filename: "{app}\AloneVpnApp.exe"; Tasks: deskto
 
 [Run]
 Filename: "{app}\AloneVpnApp.exe"; Description: "{cm:LaunchProgram,AloneVpn}"; Flags: nowait postinstall skipifsilent
+; An update started from the app (setup /SILENT /RELAUNCH=1) shows no pages, so
+; nobody is asked: the app closed itself for the update and is opened again,
+; as the user who started it and not with setup's administrator rights.
+Filename: "{app}\AloneVpnApp.exe"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
 
 [UninstallRun]
 ; The window first, so its file is not in use; then the service. Profiles and
@@ -106,6 +111,11 @@ Filename: "{app}\alonevpn.exe"; Parameters: "service uninstall"; Flags: runhidde
 var
   DownloadPage: TDownloadWizardPage;
   NeedOpenVpn, NeedVcRuntime, NeedPacketFilter, NeedProxiFyre: Boolean;
+
+function RelaunchRequested: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;
 
 function OpenVpnMissing: Boolean;
 begin

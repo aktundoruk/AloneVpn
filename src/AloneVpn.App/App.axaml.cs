@@ -30,7 +30,20 @@ public partial class App : Application
                 PickExecutable = window.PickExecutableAsync,
                 PickTextFile = window.PickTextFileAsync,
                 CopyText = text => window.Clipboard?.SetTextAsync(text) ?? Task.CompletedTask,
+                Exit = () => desktop.Shutdown(),
             };
+            if (demo is { Length: > 0 })
+            {
+                // Nothing is asked of the network and nothing is saved while showing made-up data.
+                viewModel.FindUpdate = _ => Task.FromResult(DemoControlClient.Update(demo));
+                viewModel.DownloadUpdate = (_, _) =>
+                    Task.FromException<string>(new UpdateException("Gösterim modunda güncelleme kurulmaz."));
+            }
+            else
+            {
+                viewModel.UseSettings(AppSettings.Load());
+            }
+
             window.DataContext = viewModel;
             desktop.MainWindow = window;
             viewModel.Start();

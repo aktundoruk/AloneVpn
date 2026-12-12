@@ -1,0 +1,61 @@
+using System.Text.Json;
+
+namespace AloneVpn.App;
+
+/// <summary>
+/// The few choices that belong to the person using the window rather than to
+/// the service: kept in their own profile folder, readable text. Losing the
+/// file only brings the defaults back.
+/// </summary>
+internal sealed class AppSettings
+{
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    private string? _path;
+
+    /// <summary>Look for a newer version when the window opens, and once a day while it stays open.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>A version the user chose not to be reminded of. A later one is announced again.</summary>
+    public string? SkippedVersion { get; set; }
+
+    private static string DefaultPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AloneVpn", "settings.json");
+
+    /// <summary>Settings that are never written anywhere, for the demo mode.</summary>
+    public static AppSettings InMemory() => new();
+
+    public static AppSettings Load()
+    {
+        var path = DefaultPath;
+        AppSettings? settings = null;
+        try
+        {
+            if (File.Exists(path))
+                settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // unreadable: start from the defaults
+        }
+
+        settings ??= new AppSettings();
+        settings._path = path;
+        return settings;
+    }
+
+    public void Save()
+    {
+        if (_path is null)
+            return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            File.WriteAllText(_path, JsonSerializer.Serialize(this, Json));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // the choice then lasts only until the window closes
+        }
+    }
+}

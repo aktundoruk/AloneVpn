@@ -116,6 +116,30 @@
             </Grid>
         </Border>
 
+        <!-- A newer version has been published. Taking it is the user's choice. -->
+        <Border DockPanel.Dock="Top" Classes="notice" Margin="0,0,0,12" IsVisible="{Binding ShowUpdate}">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <TextBlock FontWeight="SemiBold" Text="{Binding UpdateTitle}" />
+                    <TextBlock Classes="muted" Text="{Binding UpdateDetail}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0"
+                            VerticalAlignment="Center" IsVisible="{Binding CanChooseUpdate}">
+                    <Button Classes="accent" Content="{Binding UpdateButtonText}"
+                            Command="{Binding InstallUpdateCommand}" />
+                    <Button Content="Neler değişti?" Command="{Binding OpenUpdatePageCommand}" />
+                    <Button Content="Daha sonra" Command="{Binding PostponeUpdateCommand}" />
+                    <Button Content="Bu sürümü atla" Command="{Binding SkipUpdateCommand}"
+                            ToolTip.Tip="Bu sürüm bir daha hatırlatılmaz; sonraki sürümler yine bildirilir." />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Width="220" Spacing="4" Margin="12,0,0,0"
+                            VerticalAlignment="Center" IsVisible="{Binding IsUpdating}">
+                    <TextBlock Text="{Binding UpdateProgressText}" />
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateProgress}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
         <!-- Connection -->
         <Border DockPanel.Dock="Top" Classes="card" Padding="20,18">
             <StackPanel Spacing="14">
@@ -521,6 +545,20 @@
                         <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Kayıtları kopyala"
                                 Command="{Binding CopyLogCommand}" />
                     </Grid>
+                    <!-- Version and updates -->
+                    <Border DockPanel.Dock="Bottom" Classes="card" Padding="14,10" Margin="0,8,0,0">
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                            <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding VersionText}" />
+                            <CheckBox Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Center"
+                                      IsChecked="{Binding CheckForUpdates}"
+                                      Content="Yeni sürüm çıktığında haber ver" />
+                            <TextBlock Grid.Column="2" Classes="muted" Margin="16,0" VerticalAlignment="Center"
+                                       TextAlignment="Right" Text="{Binding UpdateCheckResult}" />
+                            <Button Grid.Column="3" VerticalAlignment="Center" Content="Güncellemeleri denetle"
+                                    IsEnabled="{Binding CanCheckForUpdates}"
+                                    Command="{Binding CheckForUpdatesNowCommand}" />
+                        </Grid>
+                    </Border>
                     <TextBox IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
                              FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
                              Text="{Binding LogText}" />

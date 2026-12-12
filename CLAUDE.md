@@ -36,8 +36,16 @@ tests/integration/run.sh <alonevpn>               # the foreground CLI
 
 - `alonevpn service run --unprivileged` (Windows) runs everything except the tunnel without admin rights.
 - `ALONEVPN_PIPE`, `ALONEVPN_SOCKET`, `ALONEVPN_DATA_DIR` run a test service beside an installed one. Do not start a second service on the default pipe.
-- To look at the app: `ALONEVPN_APP_SNAPSHOT=<file.png>` makes it save a picture of its window after 3 s and exit; `ALONEVPN_APP_TAB=n` and `ALONEVPN_APP_NEWPROFILE=1` choose what is shown. `ALONEVPN_APP_DEMO=connected|disconnected|empty|outdated` replaces the service with made-up data (`DemoControlClient`), so any state can be looked at without a VPN or admin rights.
+- To look at the app: `ALONEVPN_APP_SNAPSHOT=<file.png>` makes it save a picture of its window after 3 s and exit; `ALONEVPN_APP_TAB=n` and `ALONEVPN_APP_NEWPROFILE=1` choose what is shown. `ALONEVPN_APP_DEMO=connected|disconnected|empty|outdated|update` replaces the service with made-up data (`DemoControlClient`), so any state can be looked at without a VPN or admin rights.
 - Traffic figures (`MetricsDto` in the status) are computed only when a status request arrives: counters at most once a second, a latency probe at most every ten. Nothing runs on a timer, so a closed window costs nothing. The app and the service carry the same version; when they differ the app offers to update the service.
+
+## Updates
+
+The app (not the service) asks GitHub for the project's latest release when it starts and once a day while open (`UpdateCheck` in `AloneVpn.Ipc`, `MainViewModel.Updates.cs`). It only tells the user; installing is their choice, and they can postpone, skip a version for good, or turn the check off (`AppSettings`, `%APPDATA%\AloneVpn\settings.json`). On Windows "Güncelle" downloads the release's setup program, checks it against the SHA-256 GitHub records for the asset, and runs it with `/SILENT /RELAUNCH=1`; setup asks for elevation itself and reopens the app.
+
+A release is seen when: the repository's releases are publicly readable, the tag is `v<version>`, it is not a draft or pre-release, and the asset is named `AloneVpn-Setup-<version>.exe`. Anything else (other name, other host, no digest) is announced with a link to the release page only; the app never downloads it. While the repository is private the API answers 404, which is treated as "nothing published". To cut a release: bump `<Version>` in both project files, `scripts/build-setup.ps1`, then `gh release create v<version> artifacts\setup\AloneVpn-Setup-<version>.exe` — publishing is the user's call.
+
+`ALONEVPN_APP_DEMO=update` shows the notice without touching the network.
 
 ## Things that were learned the hard way
 
