@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input.Platform;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using AloneVpn.App.ViewModels;
 using AloneVpn.Ipc;
@@ -102,9 +103,12 @@ public partial class App : Application
     /// <summary>
     /// Environment variables used only to check the interface after a change
     /// (see scripts/capture-window.ps1); they do nothing in normal use.
-    ///   ALONEVPN_APP_TAB=n          open on the n-th tab
+    ///   ALONEVPN_APP_TAB=n          open on the n-th page of the menu
     ///   ALONEVPN_APP_NEWPROFILE=1   open the new-profile form
     ///   ALONEVPN_APP_EDITPROFILE=1  open the edit form of the first server
+    ///   ALONEVPN_APP_ADDAPP=1       open the "add a program" panel once the window is up
+    ///   ALONEVPN_APP_PAUSEAPP=1     switch the last program on the list off once the window is up
+    ///   ALONEVPN_APP_THEME=light|dark  use that theme instead of the system's
     ///   ALONEVPN_APP_ALLTRAFFIC=1   press "Tüm trafik" once the window is up
     ///   ALONEVPN_APP_SNAPSHOT=path  save a picture of the window after a moment, then exit
     ///   ALONEVPN_APP_DEMO=scenario  show made-up data instead of asking the service (see DemoControlClient)
@@ -115,6 +119,8 @@ public partial class App : Application
     {
         if (Environment.GetEnvironmentVariable("ALONEVPN_APP_DEMO") is { Length: > 0 })
             viewModel.PrefillTrendForDemo();
+        if (Environment.GetEnvironmentVariable("ALONEVPN_APP_THEME") is { Length: > 0 } theme && Current is { } app)
+            app.RequestedThemeVariant = theme == "light" ? ThemeVariant.Light : ThemeVariant.Dark;
         if (int.TryParse(Environment.GetEnvironmentVariable("ALONEVPN_APP_TAB"), out var tab) && tab is >= 0 and <= 4)
             viewModel.SelectedTabIndex = tab;
         if (Environment.GetEnvironmentVariable("ALONEVPN_APP_EDITPROFILE") == "1")
@@ -122,6 +128,16 @@ public partial class App : Application
                 () => viewModel.Profiles.FirstOrDefault()?.EditCommand.Execute(null), TimeSpan.FromSeconds(1));
         if (Environment.GetEnvironmentVariable("ALONEVPN_APP_NEWPROFILE") == "1")
             viewModel.StartNewProfileCommand.Execute(null);
+        if (Environment.GetEnvironmentVariable("ALONEVPN_APP_ADDAPP") == "1")
+            DispatcherTimer.RunOnce( // once the list of programs has arrived
+                () => viewModel.OpenAddAppCommand.Execute(null), TimeSpan.FromSeconds(1));
+        if (Environment.GetEnvironmentVariable("ALONEVPN_APP_PAUSEAPP") == "1")
+            DispatcherTimer.RunOnce( // what the switch on a program's row does when clicked
+                () =>
+                {
+                    if (viewModel.Apps.LastOrDefault() is { } app)
+                        app.IsOn = false;
+                }, TimeSpan.FromSeconds(1));
         if (Environment.GetEnvironmentVariable("ALONEVPN_APP_ALLTRAFFIC") == "1")
             DispatcherTimer.RunOnce( // once the first status has arrived; the same path as pressing the button
                 () => viewModel.UseAllTrafficCommand.Execute(null), TimeSpan.FromSeconds(1));

@@ -1,765 +1,245 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:AloneVpn.App.ViewModels"
+        xmlns:views="using:AloneVpn.App.Views"
+        xmlns:c="using:AloneVpn.App.Controls"
         x:Class="AloneVpn.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/alonevpn.ico"
         Title="AloneVpn"
-        Width="880" Height="640" MinWidth="720" MinHeight="520">
+        Width="980" Height="680" MinWidth="860" MinHeight="560"
+        Background="{DynamicResource AvSidebar}">
 
-    <Window.Styles>
-        <Style Selector="Border.card">
-            <Setter Property="Padding" Value="16" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="BorderBrush" Value="#33808080" />
-            <Setter Property="Background" Value="#0F808080" />
-        </Style>
-        <Style Selector="Border.warning">
-            <Setter Property="Padding" Value="12,8" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Background" Value="#33E0A030" />
-        </Style>
-        <Style Selector="Border.error">
-            <Setter Property="Padding" Value="12,8" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Background" Value="#33D04040" />
-        </Style>
-        <Style Selector="Border.notice">
-            <Setter Property="Padding" Value="12,8" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Background" Value="#332E9E5B" />
-        </Style>
-        <Style Selector="Ellipse.dot">
-            <Setter Property="Width" Value="14" />
-            <Setter Property="Height" Value="14" />
-            <Setter Property="Fill" Value="#9AA0A6" />
-        </Style>
-        <Style Selector="Ellipse.dot.busy">
-            <Setter Property="Fill" Value="#E0A030" />
-        </Style>
-        <Style Selector="Ellipse.dot.on">
-            <Setter Property="Fill" Value="#2E9E5B" />
-        </Style>
-        <Style Selector="Border.statusBadge">
-            <Setter Property="Width" Value="44" />
-            <Setter Property="Height" Value="44" />
-            <Setter Property="CornerRadius" Value="22" />
-            <Setter Property="Background" Value="#229AA0A6" />
-        </Style>
-        <Style Selector="Border.statusBadge.busy">
-            <Setter Property="Background" Value="#33E0A030" />
-        </Style>
-        <Style Selector="Border.statusBadge.on">
-            <Setter Property="Background" Value="#332E9E5B" />
-        </Style>
-        <Style Selector="Border.metrics">
-            <Setter Property="Padding" Value="0,14,0,0" />
-            <Setter Property="BorderThickness" Value="0,1,0,0" />
-            <Setter Property="BorderBrush" Value="#33808080" />
-        </Style>
-        <Style Selector="TextBlock.metricLabel">
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Opacity" Value="0.7" />
-        </Style>
-        <Style Selector="TextBlock.metricValue">
-            <Setter Property="FontSize" Value="20" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
-        <Style Selector="TextBlock.metricNote">
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Opacity" Value="0.7" />
-        </Style>
-        <Style Selector="Ellipse.quality">
-            <Setter Property="Width" Value="10" />
-            <Setter Property="Height" Value="10" />
-            <Setter Property="Fill" Value="#9AA0A6" />
-        </Style>
-        <Style Selector="Ellipse.quality.good">
-            <Setter Property="Fill" Value="#2E9E5B" />
-        </Style>
-        <Style Selector="Ellipse.quality.fair">
-            <Setter Property="Fill" Value="#E0A030" />
-        </Style>
-        <Style Selector="Ellipse.quality.poor">
-            <Setter Property="Fill" Value="#D04040" />
-        </Style>
-        <Style Selector="Ellipse.badge">
-            <Setter Property="Width" Value="8" />
-            <Setter Property="Height" Value="8" />
-            <Setter Property="Fill" Value="#E0A030" />
-        </Style>
-        <Style Selector="TextBlock.heading">
-            <Setter Property="FontSize" Value="15" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
-        <Style Selector="TextBlock.muted">
-            <Setter Property="Opacity" Value="0.7" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-    </Window.Styles>
+    <!--
+      The frame: a menu down the left edge, the chosen page beside it, and the
+      strips that say what needs doing above the page. Each page is a view of
+      its own (HomePage, ServersPage, ...) on the same view model.
+    -->
 
-    <Window.Resources>
-        <!-- One line of a release's description: a version, a heading, a list item or plain text. -->
-        <DataTemplate x:Key="NoteTemplate" x:DataType="vm:UpdateNoteItem">
-            <Panel>
-                <TextBlock IsVisible="{Binding IsVersion}" FontSize="15" FontWeight="SemiBold" Margin="0,10,0,2"
-                           Text="{Binding Text}" />
-                <TextBlock IsVisible="{Binding IsHeading}" FontWeight="SemiBold" Margin="0,8,0,2"
-                           TextWrapping="Wrap" Text="{Binding Text}" />
-                <Grid IsVisible="{Binding IsBullet}" ColumnDefinitions="Auto,*" Margin="4,2,0,2">
-                    <TextBlock Text="•" Margin="0,0,8,0" />
-                    <TextBlock Grid.Column="1" TextWrapping="Wrap" Text="{Binding Text}" />
-                </Grid>
-                <TextBlock IsVisible="{Binding IsParagraph}" TextWrapping="Wrap" Margin="0,2"
-                           Text="{Binding Text}" />
-            </Panel>
-        </DataTemplate>
-    </Window.Resources>
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Escape" Command="{Binding CloseAddAppCommand}" />
+    </Window.KeyBindings>
 
-    <DockPanel Margin="16">
+    <Panel>
+        <Grid ColumnDefinitions="208,*">
 
-        <!-- Shown until the background service answers. -->
-        <Border DockPanel.Dock="Top" Classes="warning" Margin="0,0,0,12" IsVisible="{Binding !ServiceAvailable}">
-            <Grid ColumnDefinitions="*,Auto">
-                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
-                           Text="AloneVpn servisi çalışmıyor. Tüneli bu servis yönetir; kurmak için bir kez yönetici onayı gerekir." />
-                <Button Grid.Column="1" Margin="12,0,0,0" Content="Servisi kur ve başlat"
-                        Command="{Binding InstallServiceCommand}" />
-            </Grid>
-        </Border>
+            <DockPanel Margin="10,10,8,12">
+                <TextBlock DockPanel.Dock="Bottom" Classes="faint" Margin="10,0" Text="{Binding ShortVersionText}" />
 
-        <!-- Shown when the app is newer than the installed service. -->
-        <Border DockPanel.Dock="Top" Classes="warning" Margin="0,0,0,12" IsVisible="{Binding ServiceOutdated}">
-            <Grid ColumnDefinitions="*,Auto">
-                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
-                           Text="Arka plandaki servis eski sürümde; hız ve bağlantı bilgileri gibi yeni özellikler için güncellenmesi gerekiyor. Güncelleme sırasında bağlantı kısa süre kesilir." />
-                <Button Grid.Column="1" Margin="12,0,0,0" Content="Servisi güncelle"
-                        Command="{Binding InstallServiceCommand}" />
-            </Grid>
-        </Border>
-
-        <!-- A newer version has been published: one line that leads to the Güncellemeler tab. -->
-        <Border DockPanel.Dock="Top" Classes="notice" Margin="0,0,0,12" IsVisible="{Binding ShowUpdateStrip}">
-            <Grid ColumnDefinitions="*,Auto,Auto">
-                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding UpdateTitle}" />
-                <Button Grid.Column="1" Margin="12,0,0,0" Content="Ayrıntıları göster"
-                        Command="{Binding ShowUpdatesTabCommand}" />
-                <Button Grid.Column="2" Margin="8,0,0,0" Content="Kapat" Command="{Binding DismissUpdateStripCommand}"
-                        ToolTip.Tip="Bildirimi kapatır; Güncellemeler sekmesindeki işaret kalır." />
-            </Grid>
-        </Border>
-
-        <!-- Connection -->
-        <Border DockPanel.Dock="Top" Classes="card" Padding="20,18">
-            <StackPanel Spacing="14">
-                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                    <Border Classes="statusBadge" Classes.on="{Binding IsConnected}"
-                            Classes.busy="{Binding IsTransitioning}" VerticalAlignment="Center" Margin="0,0,16,0">
-                        <Ellipse Classes="dot" Classes.on="{Binding IsConnected}"
-                                 Classes.busy="{Binding IsTransitioning}" />
-                    </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock FontSize="24" FontWeight="SemiBold" Text="{Binding StatusTitle}" />
-                        <TextBlock Classes="muted" Text="{Binding StatusDetail}" />
-                    </StackPanel>
-                    <ComboBox Grid.Column="2" Width="200" VerticalAlignment="Center" Margin="12,0"
-                              ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
-                              IsVisible="{Binding ShowServerPicker}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ProfileItem">
-                                <TextBlock Text="{Binding Name}" />
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <Panel Grid.Column="3" VerticalAlignment="Center">
-                        <Button Classes="accent" MinWidth="160" Padding="20,11" FontSize="15" FontWeight="SemiBold"
-                                HorizontalContentAlignment="Center" IsVisible="{Binding ShowConnectButton}"
-                                Content="{Binding ConnectButtonText}" Command="{Binding ToggleConnectionCommand}" />
-                        <Button MinWidth="160" Padding="20,11" FontSize="15"
-                                HorizontalContentAlignment="Center" IsVisible="{Binding ShowDisconnectButton}"
-                                Content="{Binding ConnectButtonText}" Command="{Binding ToggleConnectionCommand}" />
-                        <Button Classes="accent" MinWidth="160" Padding="20,11" FontSize="15" FontWeight="SemiBold"
-                                HorizontalContentAlignment="Center" IsVisible="{Binding ShowAddFirstServer}"
-                                Content="VPN sunucusu ekle" Command="{Binding AddFirstServerCommand}" />
-                    </Panel>
-                </Grid>
-
-                <!-- What the tunnel carries: the listed programs, or the whole computer. -->
-                <Grid ColumnDefinitions="Auto,Auto,*" IsVisible="{Binding CanChooseMode}">
-                    <TextBlock VerticalAlignment="Center" Margin="0,0,10,0" Text="VPN'den geçen:" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" IsEnabled="{Binding CanSwitchMode}">
-                        <Button Classes.accent="{Binding IsSelectedApps}" MinWidth="150" CornerRadius="6,0,0,6"
-                                HorizontalContentAlignment="Center" Content="Seçili uygulamalar"
-                                Command="{Binding UseSelectedAppsCommand}"
-                                ToolTip.Tip="Yalnızca Uygulamalar sekmesindeki programlar VPN'i kullanır; diğer her şey normal bağlantınızdan gider." />
-                        <Button Classes.accent="{Binding IsAllTraffic}" MinWidth="150" CornerRadius="0,6,6,0"
-                                HorizontalContentAlignment="Center" Content="Tüm trafik"
-                                Command="{Binding UseAllTrafficCommand}"
-                                ToolTip.Tip="Bu bilgisayarın bütün internet trafiği VPN'den geçer." />
-                    </StackPanel>
-                    <TextBlock Grid.Column="2" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0"
-                               Text="{Binding ModeHint}" />
-                </Grid>
-
-                <!-- Live figures; only while connected, and only as often as the window asks. -->
-                <Border Classes="metrics" IsVisible="{Binding ShowMetrics}">
-                    <StackPanel Spacing="8">
-                        <Grid ColumnDefinitions="*,*,*,*,Auto">
-                            <StackPanel>
-                                <TextBlock Classes="metricLabel" Text="↓ İndirme" />
-                                <TextBlock Classes="metricValue" Text="{Binding DownSpeedText}" />
-                                <TextBlock Classes="metricNote" Text="{Binding DownTotalText}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1">
-                                <TextBlock Classes="metricLabel" Text="↑ Yükleme" />
-                                <TextBlock Classes="metricValue" Text="{Binding UpSpeedText}" />
-                                <TextBlock Classes="metricNote" Text="{Binding UpTotalText}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Classes="metricLabel" Text="Gecikme" />
-                                <TextBlock Classes="metricValue" Text="{Binding LatencyText}" />
-                                <TextBlock Classes="metricNote" Text="{Binding LossText}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="3">
-                                <TextBlock Classes="metricLabel" Text="Bağlantı" />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Ellipse Classes="quality" Classes.good="{Binding QualityGood}"
-                                             Classes.fair="{Binding QualityFair}" Classes.poor="{Binding QualityPoor}"
-                                             VerticalAlignment="Center" />
-                                    <TextBlock Classes="metricValue" Text="{Binding QualityText}" />
-                                </StackPanel>
-                                <TextBlock Classes="metricNote" Text="{Binding DurationText}" />
-                            </StackPanel>
-                            <Border Grid.Column="4" Width="180" Height="52" VerticalAlignment="Center" ClipToBounds="True"
-                                    ToolTip.Tip="Son bir dakikadaki indirme hızı">
-                                <Polyline Points="{Binding TrendPoints}" Stroke="#2E9E5B" StrokeThickness="1.5"
-                                          StrokeJoin="Round" />
-                            </Border>
-                        </Grid>
-                        <TextBlock Classes="metricNote" Text="{Binding PacketsText}" IsVisible="{Binding ShowPackets}" />
-                    </StackPanel>
-                </Border>
-
-                <Grid ColumnDefinitions="Auto,200,Auto,200,*" IsVisible="{Binding ShowCredentials}">
-                    <TextBlock VerticalAlignment="Center" Text="Kullanıcı adı" Margin="0,0,8,0" />
-                    <TextBox Grid.Column="1" Text="{Binding Username}" />
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Parola" Margin="16,0,8,0" />
-                    <TextBox Grid.Column="3" PasswordChar="•" Text="{Binding Password}" />
-                    <TextBlock Grid.Column="4" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0"
-                               Text="{Binding PasswordHint}" />
-                </Grid>
-            </StackPanel>
-        </Border>
-
-        <Border DockPanel.Dock="Top" Classes="error" Margin="0,12,0,0" IsVisible="{Binding HasError}">
-            <TextBlock TextWrapping="Wrap" Text="{Binding Error}" />
-        </Border>
-        <Border DockPanel.Dock="Top" Classes="notice" Margin="0,12,0,0" IsVisible="{Binding HasNotice}">
-            <TextBlock TextWrapping="Wrap" Text="{Binding Notice}" />
-        </Border>
-        <Border DockPanel.Dock="Top" Classes="warning" Margin="0,12,0,0" IsVisible="{Binding EngineMissing}">
-            <TextBlock TextWrapping="Wrap"
-                       Text="OpenVPN bulunamadı. Bağlanabilmek için OpenVPN topluluk sürümünü kurun." />
-        </Border>
-
-        <TabControl Margin="0,12,0,0" SelectedIndex="{Binding SelectedTabIndex}">
-
-            <TabItem Header="Uygulamalar">
-                <Grid ColumnDefinitions="*,12,*" Margin="0,12,0,0">
-
-                    <Border Classes="card">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Classes="heading" Text="{Binding AppsHeading}" />
-                            <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="0,4,0,8"
-                                       Text="{Binding AppsDescription}" />
-                            <Border DockPanel.Dock="Top" Classes="warning" Margin="0,0,0,8"
-                                    IsVisible="{Binding RedirectorMissing}">
-                                <TextBlock TextWrapping="Wrap"
-                                           Text="ProxiFyre kurulu değil: uygulamalar tünele alınamaz, yalnızca SOCKS5 proxy kullanılabilir." />
-                            </Border>
-
-                            <TextBlock DockPanel.Dock="Bottom" Classes="muted" Margin="0,8,0,0" Text="{Binding ProxyHint}" />
-                            <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,Auto" Margin="0,8,0,0">
-                                <TextBox Text="{Binding NewAppName}" />
-                                <Button Grid.Column="1" Margin="8,0,0,0" Content="Ekle"
-                                        Command="{Binding AddTypedAppCommand}" />
-                                <Button Grid.Column="2" Margin="8,0,0,0" Content="Dosyadan seç…"
-                                        Command="{Binding BrowseAppCommand}" IsVisible="{Binding CanBrowseForApp}" />
-                            </Grid>
-                            <TextBlock DockPanel.Dock="Bottom" Classes="muted" Margin="0,8,0,0"
-                                       Text="{Binding TypedAppHint}" />
-
-                            <ScrollViewer>
-                                <ItemsControl ItemsSource="{Binding Apps}" Margin="0,0,16,0">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:TunnelledApp">
-                                            <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,3">
-                                                <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Title}" />
-                                                    <TextBlock Classes="muted" FontSize="12" TextWrapping="NoWrap"
-                                                               TextTrimming="CharacterEllipsis" Text="{Binding Detail}"
-                                                               IsVisible="{Binding HasDetail}" />
-                                                </StackPanel>
-                                                <Button Grid.Column="1" Margin="8,0,0,0" Content="Tünelde başlat"
-                                                        Command="{Binding LaunchCommand}" IsVisible="{Binding CanLaunch}" />
-                                                <Button Grid.Column="2" Margin="8,0,0,0" Content="Kaldır"
-                                                        Command="{Binding RemoveCommand}" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </DockPanel>
-                    </Border>
-
-                    <Border Grid.Column="2" Classes="card">
-                        <DockPanel>
-                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto">
-                                <TextBlock Classes="heading" VerticalAlignment="Center" Text="{Binding AvailableHeading}" />
-                                <Button Grid.Column="1" Content="Yenile" Command="{Binding RefreshRunningAppsCommand}" />
-                            </Grid>
-                            <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="0,4,0,8"
-                                       Text="{Binding AvailableDescription}" />
-                            <TextBlock DockPanel.Dock="Top" Classes="muted" IsVisible="{Binding !RunningApps.Count}"
-                                       Text="{Binding AvailableEmptyText}" />
-
-                            <ScrollViewer>
-                                <ItemsControl ItemsSource="{Binding RunningApps}" Margin="0,0,16,0">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:AvailableApp">
-                                            <Grid ColumnDefinitions="*,Auto" Margin="0,3">
-                                                <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Title}" />
-                                                    <TextBlock Classes="muted" FontSize="12" TextWrapping="NoWrap"
-                                                               TextTrimming="CharacterEllipsis" Text="{Binding Detail}" />
-                                                </StackPanel>
-                                                <Button Grid.Column="1" Margin="8,0,0,0" Content="{Binding ButtonText}"
-                                                        Command="{Binding AddCommand}" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </DockPanel>
-                    </Border>
-                </Grid>
-            </TabItem>
-
-            <TabItem Header="Sunucular">
-                <Border Classes="card" Margin="0,12,0,0">
-                    <Panel>
-
-                    <!-- Creating a profile by hand -->
-                    <DockPanel IsVisible="{Binding IsCreatingProfile}">
-                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
-                            <StackPanel>
-                                <TextBlock Classes="heading" Text="Yeni sunucu" />
-                                <TextBlock Classes="muted" Margin="0,4,0,0"
-                                           Text="Sunucunuzun adresini, kullanıcı adınızı ve parolanızı girin; gerisini uygulama sunucudan alır." />
-                            </StackPanel>
-                            <Button Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0" Content="Vazgeç"
-                                    Command="{Binding CancelNewProfileCommand}" />
-                            <Panel Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0">
-                                <Button Classes="accent" Content="Sunucuyu ekle" IsVisible="{Binding IsServerMode}"
-                                        Command="{Binding FetchFromServerCommand}" IsEnabled="{Binding CanFetch}" />
-                                <Button Classes="accent" Content="Kaydet" IsVisible="{Binding IsManualMode}"
-                                        Command="{Binding SaveNewProfileCommand}" IsEnabled="{Binding CanUseService}" />
-                            </Panel>
-                        </Grid>
-
-                        <ScrollViewer>
-                            <StackPanel Spacing="10" Margin="0,0,16,0">
-                                <StackPanel.Styles>
-                                    <Style Selector="TextBlock.label">
-                                        <Setter Property="VerticalAlignment" Value="Center" />
-                                    </Style>
-                                    <Style Selector="TextBox.pem">
-                                        <Setter Property="AcceptsReturn" Value="True" />
-                                        <Setter Property="TextWrapping" Value="NoWrap" />
-                                        <Setter Property="Height" Value="84" />
-                                        <Setter Property="FontSize" Value="11" />
-                                        <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,monospace" />
-                                    </Style>
-                                </StackPanel.Styles>
-
-                                <!-- The simple way: the server hands out the whole profile. -->
-                                <StackPanel Spacing="10" IsVisible="{Binding IsServerMode}">
-                                    <Grid ColumnDefinitions="160,*">
-                                        <TextBlock Classes="label" Text="Sunucu adresi" />
-                                        <TextBox Grid.Column="1" Text="{Binding NewHost}" />
-                                    </Grid>
-                                    <Grid ColumnDefinitions="160,*">
-                                        <TextBlock Classes="label" Text="Kullanıcı adı" />
-                                        <TextBox Grid.Column="1" Text="{Binding NewUsername}" />
-                                    </Grid>
-                                    <Grid ColumnDefinitions="160,*">
-                                        <TextBlock Classes="label" Text="Parola" />
-                                        <TextBox Grid.Column="1" PasswordChar="•" Text="{Binding NewPassword}" />
-                                    </Grid>
-                                    <Grid ColumnDefinitions="160,*">
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="Görünen ad" />
-                                            <TextBlock Classes="muted" FontSize="12" Text="isteğe bağlı" />
-                                        </StackPanel>
-                                        <TextBox Grid.Column="1" Text="{Binding NewName}" />
-                                    </Grid>
-
-                                    <TextBlock Classes="muted" IsVisible="{Binding IsFetching}"
-                                               Text="Sunucuya bağlanılıyor…" />
-
-                                    <Border Classes="warning" IsVisible="{Binding HasPendingFingerprint}">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock TextWrapping="Wrap"
-                                                       Text="Bu sunucunun kimliği doğrulanamadı; kendi sunucunuzda bu normaldir (kendinden imzalı sertifika). Henüz hiçbir bilgi gönderilmedi. Adresi doğru yazdığınızdan eminseniz devam edin:" />
-                                            <TextBlock FontSize="11" TextWrapping="Wrap"
-                                                       FontFamily="Cascadia Mono,Consolas,Menlo,monospace"
-                                                       Text="{Binding PendingFingerprint}" />
-                                            <Button HorizontalAlignment="Left" Content="Bu sunucuya güven ve devam et"
-                                                    Command="{Binding TrustAndFetchCommand}" />
-                                        </StackPanel>
-                                    </Border>
-
-                                    <TextBlock Classes="muted"
-                                               Text="OpenVPN Connect'e adres yazarak bağlandığınız sunucularda çalışır. Sunucunuz farklıysa elinizdeki .ovpn dosyasını kullanın ya da bilgileri elle girin." />
-                                    <Button HorizontalAlignment="Left" Content="Bilgileri elle gir (gelişmiş)…"
-                                            Command="{Binding UseManualModeCommand}" />
-                                </StackPanel>
-
-                                <!-- The detailed way, for servers that do not hand out profiles. -->
-                                <StackPanel Spacing="10" IsVisible="{Binding IsManualMode}">
-
-                                <Grid ColumnDefinitions="160,*">
-                                    <TextBlock Classes="label" Text="Görünen ad" />
-                                    <TextBox Grid.Column="1" Text="{Binding NewName}" />
-                                </Grid>
-
-                                <Grid ColumnDefinitions="160,*,Auto,90,Auto,110">
-                                    <TextBlock Classes="label" Text="Sunucu adresi" />
-                                    <TextBox Grid.Column="1" Text="{Binding NewHost}" />
-                                    <TextBlock Grid.Column="2" Classes="label" Margin="12,0,8,0" Text="Port" />
-                                    <TextBox Grid.Column="3" Text="{Binding NewPort}" />
-                                    <TextBlock Grid.Column="4" Classes="label" Margin="12,0,8,0" Text="Protokol" />
-                                    <ComboBox Grid.Column="5" HorizontalAlignment="Stretch"
-                                              SelectedIndex="{Binding NewProtocolIndex}">
-                                        <ComboBoxItem Content="UDP" />
-                                        <ComboBoxItem Content="TCP" />
-                                    </ComboBox>
-                                </Grid>
-
-                                <Grid ColumnDefinitions="160,*">
-                                    <TextBlock Classes="label" Text="Giriş" />
-                                    <CheckBox Grid.Column="1" IsChecked="{Binding NewNeedsCredentials}"
-                                              Content="Sunucu kullanıcı adı ve parola istiyor" />
-                                </Grid>
-
-                                <Grid ColumnDefinitions="160,*,Auto,*" IsVisible="{Binding NewNeedsCredentials}">
-                                    <TextBlock Classes="label" Text="Kullanıcı adı" />
-                                    <TextBox Grid.Column="1" Text="{Binding NewUsername}" />
-                                    <TextBlock Grid.Column="2" Classes="label" Margin="12,0,8,0" Text="Parola" />
-                                    <TextBox Grid.Column="3" PasswordChar="•" Text="{Binding NewPassword}" />
-                                </Grid>
-
-                                <Grid ColumnDefinitions="160,*,Auto">
-                                    <StackPanel VerticalAlignment="Top">
-                                        <TextBlock Text="CA sertifikası" />
-                                        <TextBlock Classes="muted" FontSize="12" Text="zorunlu" />
-                                    </StackPanel>
-                                    <TextBox Grid.Column="1" Classes="pem" Text="{Binding NewCa}" />
-                                    <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content="Dosyadan…"
-                                            Command="{Binding LoadFileCommand}" CommandParameter="ca" />
-                                </Grid>
-
-                                <Grid ColumnDefinitions="160,*,Auto">
-                                    <StackPanel VerticalAlignment="Top">
-                                        <TextBlock Text="İstemci sertifikası" />
-                                        <TextBlock Classes="muted" FontSize="12" Text="sunucu istiyorsa" />
-                                    </StackPanel>
-                                    <TextBox Grid.Column="1" Classes="pem" Text="{Binding NewCertificate}" />
-                                    <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content="Dosyadan…"
-                                            Command="{Binding LoadFileCommand}" CommandParameter="cert" />
-                                </Grid>
-
-                                <Grid ColumnDefinitions="160,*,Auto">
-                                    <StackPanel VerticalAlignment="Top">
-                                        <TextBlock Text="İstemci anahtarı" />
-                                        <TextBlock Classes="muted" FontSize="12" Text="sertifikayla birlikte" />
-                                    </StackPanel>
-                                    <TextBox Grid.Column="1" Classes="pem" Text="{Binding NewPrivateKey}" />
-                                    <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content="Dosyadan…"
-                                            Command="{Binding LoadFileCommand}" CommandParameter="key" />
-                                </Grid>
-
-                                <Grid ColumnDefinitions="160,220,*">
-                                    <TextBlock Classes="label" Text="TLS anahtarı" />
-                                    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
-                                              SelectedIndex="{Binding NewTlsModeIndex}">
-                                        <ComboBoxItem Content="Yok" />
-                                        <ComboBoxItem Content="tls-auth" />
-                                        <ComboBoxItem Content="tls-crypt" />
-                                    </ComboBox>
-                                </Grid>
-
-                                <Grid ColumnDefinitions="160,*,Auto" IsVisible="{Binding NewUsesTlsKey}">
-                                    <TextBlock VerticalAlignment="Top" Text="Anahtar içeriği" />
-                                    <TextBox Grid.Column="1" Classes="pem" Text="{Binding NewTlsKey}" />
-                                    <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content="Dosyadan…"
-                                            Command="{Binding LoadFileCommand}" CommandParameter="tls" />
-                                </Grid>
-
-                                <Grid ColumnDefinitions="160,220,*">
-                                    <TextBlock Classes="label" Text="Şifreleme" />
-                                    <TextBox Grid.Column="1" Text="{Binding NewCipher}" />
-                                    <TextBlock Grid.Column="2" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0"
-                                               Text="Çoğu sunucuda boş bırakın. Eski sunucular için ör. AES-256-CBC." />
-                                </Grid>
-
-                                <Grid ColumnDefinitions="160,*">
-                                    <StackPanel VerticalAlignment="Top">
-                                        <TextBlock Text="Ek ayar satırları" />
-                                        <TextBlock Classes="muted" FontSize="12" Text="isteğe bağlı" />
-                                    </StackPanel>
-                                    <TextBox Grid.Column="1" Classes="pem" Height="60" Text="{Binding NewExtraLines}" />
-                                </Grid>
-
-                                </StackPanel>
-                            </StackPanel>
-                        </ScrollViewer>
-                    </DockPanel>
-
-                    <!-- Changing a server that is already on the list -->
-                    <DockPanel IsVisible="{Binding IsEditingProfile}">
-                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
-                            <StackPanel>
-                                <TextBlock Classes="heading" Text="Sunucuyu düzenle" />
-                                <TextBlock Classes="muted" Margin="0,4,0,0" Text="{Binding EditServerText}" />
-                            </StackPanel>
-                            <Button Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0" Content="Vazgeç"
-                                    Command="{Binding CancelEditProfileCommand}" />
-                            <Button Grid.Column="2" Classes="accent" VerticalAlignment="Top" Margin="8,0,0,0"
-                                    Content="Kaydet" Command="{Binding SaveEditedProfileCommand}"
-                                    IsEnabled="{Binding CanFetch}" />
-                        </Grid>
-
-                        <ScrollViewer>
-                            <StackPanel Spacing="10" Margin="0,0,16,0">
-                                <Grid ColumnDefinitions="160,*">
-                                    <TextBlock VerticalAlignment="Center" Text="Görünen ad" />
-                                    <TextBox Grid.Column="1" Text="{Binding EditName}" />
-                                </Grid>
-                                <Grid ColumnDefinitions="160,*">
-                                    <TextBlock VerticalAlignment="Center" Text="Kullanıcı adı" />
-                                    <TextBox Grid.Column="1" Text="{Binding EditUsername}" />
-                                </Grid>
-                                <Grid ColumnDefinitions="160,*">
-                                    <TextBlock VerticalAlignment="Center" Text="Parola" />
-                                    <TextBox Grid.Column="1" PasswordChar="•" Text="{Binding EditPassword}"
-                                             Watermark="{Binding EditPasswordHint}" />
-                                </Grid>
-                                <Grid ColumnDefinitions="160,*">
-                                    <TextBlock VerticalAlignment="Center" Text="Sunucu adresi" />
-                                    <TextBox Grid.Column="1" Text="{Binding EditHost}" />
-                                </Grid>
-                                <TextBlock Classes="muted"
-                                           Text="Adresi değiştirirseniz bağlantı bilgileri yeni adresteki sunucudan yeniden alınır; bunun için parolayı da girmeniz gerekir. Kayıtlı bağlantı bilgileri güvenlik nedeniyle pencerede gösterilmez." />
-
-                                <TextBlock Classes="muted" IsVisible="{Binding IsFetching}"
-                                           Text="Sunucuya bağlanılıyor…" />
-
-                                <Border Classes="warning" IsVisible="{Binding HasPendingFingerprint}">
-                                    <StackPanel Spacing="8">
-                                        <TextBlock TextWrapping="Wrap"
-                                                   Text="Bu sunucunun kimliği doğrulanamadı; kendi sunucunuzda bu normaldir (kendinden imzalı sertifika). Henüz hiçbir bilgi gönderilmedi. Adresi doğru yazdığınızdan eminseniz devam edin:" />
-                                        <TextBlock FontSize="11" TextWrapping="Wrap"
-                                                   FontFamily="Cascadia Mono,Consolas,Menlo,monospace"
-                                                   Text="{Binding PendingFingerprint}" />
-                                        <Button HorizontalAlignment="Left" Content="Bu sunucuya güven ve devam et"
-                                                Command="{Binding TrustAndSaveEditedCommand}" />
-                                    </StackPanel>
-                                </Border>
-
-                                <Border BorderThickness="0,1,0,0" BorderBrush="#33808080" Padding="0,12,0,0" Margin="0,4,0,0">
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Classes="heading" Text="Bağlantı bilgilerini yenile" />
-                                        <TextBlock Classes="muted"
-                                                   Text="Sunucu tarafında bir şey değiştiyse (ör. sertifikası yenilendiyse) bilgileri baştan alabilirsiniz. Ad, kullanıcı adı ve kayıtlı parola yerinde kalır." />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Button Content="Sunucudan yeniden al"
-                                                    Command="{Binding RefetchEditedProfileCommand}"
-                                                    IsEnabled="{Binding CanFetch}"
-                                                    ToolTip.Tip="Adresle eklenen sunucularda çalışır; parolayı girmeniz gerekir." />
-                                            <Button Content=".ovpn dosyasıyla değiştir…"
-                                                    Command="{Binding ReplaceEditedWithFileCommand}" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                        </ScrollViewer>
-                    </DockPanel>
-
-                    <!-- The list of profiles -->
-                    <DockPanel IsVisible="{Binding ShowProfileList}">
-                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto">
-                            <StackPanel>
-                                <TextBlock Classes="heading" Text="VPN sunucuları" />
-                                <TextBlock Classes="muted" Margin="0,4,0,8"
-                                           Text="Bağlanacağınız VPN sunucuları. Adres, kullanıcı adı ve parola ile ekleyebilir ya da elinizdeki .ovpn dosyasını kullanabilirsiniz." />
-                            </StackPanel>
-                            <Button Classes="accent" Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0" Content="Sunucu ekle…"
-                                    Command="{Binding StartNewProfileCommand}" IsEnabled="{Binding CanUseService}" />
-                            <Button Grid.Column="2" VerticalAlignment="Top" Margin="8,0,0,0" Content=".ovpn dosyasından ekle…"
-                                    Command="{Binding ImportProfileCommand}" IsEnabled="{Binding CanUseService}" />
-                        </Grid>
-
-                        <ScrollViewer>
-                            <ItemsControl ItemsSource="{Binding Profiles}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:ProfileItem">
-                                        <Grid ColumnDefinitions="*,Auto" Margin="0,6">
-                                            <StackPanel>
-                                                <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
-                                                <TextBlock Classes="muted" FontSize="12" Text="{Binding Server}" />
-                                                <TextBlock Classes="muted" FontSize="12" Text="{Binding Credentials}" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
-                                                        VerticalAlignment="Center">
-                                                <Button Content="Düzenle" Command="{Binding EditCommand}" />
-                                                <Button Content="Sil" Command="{Binding DeleteCommand}" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </DockPanel>
-
-                    </Panel>
-                </Border>
-            </TabItem>
-
-            <TabItem Header="Ayarlar">
-                <ScrollViewer Margin="0,12,0,0">
-                    <Border Classes="card">
-                        <StackPanel Spacing="18">
-
-                            <StackPanel Spacing="6" IsVisible="{Binding CanStartWithSystem}">
-                                <TextBlock Classes="heading" Text="Başlangıç" />
-                                <CheckBox IsChecked="{Binding StartWithSystem}"
-                                          Content="Windows açıldığında AloneVpn'i başlat" />
-                                <TextBlock Classes="muted"
-                                           Text="Uygulama penceresi açılmadan, saatin yanındaki simgelerin arasında başlar. VPN'e kendiliğinden bağlanmaz; bağlanmak için simgeye sağ tıklayın ya da pencereyi açın." />
-                            </StackPanel>
-
-                            <StackPanel Spacing="6" IsVisible="{Binding HasBackgroundMode}">
-                                <TextBlock Classes="heading" Text="Pencere" />
-                                <CheckBox IsChecked="{Binding CloseToTray}"
-                                          Content="Pencere kapatılınca arka planda çalışmaya devam et" />
-                                <TextBlock Classes="muted"
-                                           Text="Açıkken kapat tuşu pencereyi gizler, uygulama saatin yanındaki simgelerde kalır. Kapalıyken kapat tuşu uygulamadan çıkar. VPN bağlantısı her iki durumda da açık kalır." />
-                            </StackPanel>
-
-                            <StackPanel Spacing="6">
-                                <TextBlock Classes="heading" Text="Güncellemeler" />
-                                <CheckBox IsChecked="{Binding CheckForUpdates}"
-                                          Content="Yeni sürüm çıktığında haber ver" />
-                                <TextBlock Classes="muted"
-                                           Text="Uygulama açılırken ve günde bir kez yeni sürüm olup olmadığına bakar. Hiçbir şey kendiliğinden kurulmaz." />
-                            </StackPanel>
-
-                            <TextBlock Classes="muted" FontSize="12" Text="Ayarlar değiştirildiği anda geçerli olur." />
+                <ListBox Classes="nav" SelectionMode="AlwaysSelected" SelectedIndex="{Binding SelectedTabIndex}">
+                    <ListBoxItem Theme="{StaticResource NavItem}">
+                        <StackPanel Orientation="Horizontal" Spacing="11">
+                            <c:Icon Data="{StaticResource IconHome}" />
+                            <TextBlock VerticalAlignment="Center" Text="Ana sayfa" />
                         </StackPanel>
-                    </Border>
-                </ScrollViewer>
-            </TabItem>
+                    </ListBoxItem>
+                    <ListBoxItem Theme="{StaticResource NavItem}">
+                        <StackPanel Orientation="Horizontal" Spacing="11">
+                            <c:Icon Data="{StaticResource IconServer}" />
+                            <TextBlock VerticalAlignment="Center" Text="Sunucular" />
+                        </StackPanel>
+                    </ListBoxItem>
+                    <ListBoxItem Theme="{StaticResource NavItem}">
+                        <StackPanel Orientation="Horizontal" Spacing="11">
+                            <c:Icon Data="{StaticResource IconSliders}" />
+                            <TextBlock VerticalAlignment="Center" Text="Ayarlar" />
+                        </StackPanel>
+                    </ListBoxItem>
+                    <ListBoxItem Theme="{StaticResource NavItem}">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <c:Icon Data="{StaticResource IconDownload}" Margin="0,0,11,0" />
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Güncellemeler" />
+                            <!-- Something new that the user has not declined. -->
+                            <Ellipse Grid.Column="2" Classes="badge" VerticalAlignment="Center" Margin="0,0,2,0"
+                                     IsVisible="{Binding UpdateBadge}" ToolTip.Tip="Yeni sürüm var" />
+                        </Grid>
+                    </ListBoxItem>
+                    <ListBoxItem Theme="{StaticResource NavItem}">
+                        <StackPanel Orientation="Horizontal" Spacing="11">
+                            <c:Icon Data="{StaticResource IconActivity}" />
+                            <TextBlock VerticalAlignment="Center" Text="Sorun giderme" />
+                        </StackPanel>
+                    </ListBoxItem>
+                </ListBox>
+            </DockPanel>
 
-            <TabItem>
-                <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <TextBlock Text="Güncellemeler" />
-                        <!-- Something new that the user has not declined. -->
-                        <Ellipse Classes="badge" VerticalAlignment="Center" IsVisible="{Binding UpdateBadge}"
-                                 ToolTip.Tip="Yeni sürüm var" />
-                    </StackPanel>
-                </TabItem.Header>
-                <ScrollViewer Margin="0,12,0,0">
-                    <StackPanel Spacing="12">
+            <Border Grid.Column="1" Background="{DynamicResource AvWindow}" CornerRadius="12,0,0,0"
+                    BorderBrush="{DynamicResource AvLine}" BorderThickness="1,1,0,0">
+                <DockPanel Margin="26,22,26,22">
 
-                        <!-- The newer version: what it is, what changed, what it needs. -->
-                        <Border Classes="card" IsVisible="{Binding UpdateAvailable}">
-                            <StackPanel Spacing="12">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <StackPanel Spacing="4">
-                                        <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding UpdateTitle}" />
-                                        <TextBlock Classes="muted" Text="{Binding UpdateDetail}" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0"
-                                                VerticalAlignment="Top" IsVisible="{Binding CanChooseUpdate}">
-                                        <Button Classes="accent" Content="{Binding UpdateButtonText}"
-                                                Command="{Binding InstallUpdateCommand}" />
-                                        <Button Content="{Binding SkipButtonText}"
-                                                Command="{Binding ToggleSkipUpdateCommand}"
-                                                ToolTip.Tip="Atlanan sürüm için bildirim gösterilmez; sonraki sürümler yine bildirilir." />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Width="220" Spacing="4" Margin="12,0,0,0"
-                                                VerticalAlignment="Top" IsVisible="{Binding IsUpdating}">
-                                        <TextBlock Text="{Binding UpdateProgressText}" />
-                                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateProgress}" />
-                                    </StackPanel>
-                                </Grid>
+                    <StackPanel DockPanel.Dock="Top">
 
-                                <Border Classes="warning" IsVisible="{Binding HasServerNotes}">
-                                    <StackPanel Spacing="4">
-                                        <TextBlock FontWeight="SemiBold" TextWrapping="Wrap"
-                                                   Text="Bu güncelleme VPN sunucusunda da değişiklik gerektiriyor" />
-                                        <TextBlock Classes="muted"
-                                                   Text="Sunucuyu siz yönetmiyorsanız güncellemeden önce yöneticisine danışın." />
-                                        <ItemsControl ItemsSource="{Binding ServerNotes}"
-                                                      ItemTemplate="{StaticResource NoteTemplate}" />
-                                    </StackPanel>
-                                </Border>
-
-                                <StackPanel Spacing="2">
-                                    <TextBlock Classes="heading" Text="Neler değişti" />
-                                    <ItemsControl ItemsSource="{Binding UpdateNotes}"
-                                                  ItemTemplate="{StaticResource NoteTemplate}" />
-                                </StackPanel>
-
-                                <Button HorizontalAlignment="Left" Content="Sürüm sayfasını GitHub'da aç"
-                                        Command="{Binding OpenUpdatePageCommand}" />
-                            </StackPanel>
+                        <!-- Shown until the background service answers. -->
+                        <Border Classes="banner warning" Margin="0,0,0,10" IsVisible="{Binding !ServiceAvailable}">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <c:Icon Classes="lead" Data="{StaticResource IconAlert}" />
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"
+                                           Text="AloneVpn servisi çalışmıyor. Tüneli bu servis yönetir; kurmak için bir kez yönetici onayı gerekir." />
+                                <Button Grid.Column="2" Classes="primary" Margin="12,0,0,0" Content="Servisi kur ve başlat"
+                                        Command="{Binding InstallServiceCommand}" />
+                            </Grid>
                         </Border>
 
-                        <Border Classes="card">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <StackPanel Spacing="6">
-                                    <TextBlock Classes="heading" Text="{Binding VersionText}" />
-                                    <TextBlock Classes="muted" Text="{Binding UpdateStatusText}" />
-                                    <CheckBox IsChecked="{Binding CheckForUpdates}"
-                                              Content="Yeni sürüm çıktığında haber ver" />
-                                </StackPanel>
-                                <Button Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0"
-                                        Content="Güncellemeleri denetle"
-                                        IsEnabled="{Binding CanCheckForUpdates}"
-                                        Command="{Binding CheckForUpdatesNowCommand}" />
+                        <!-- Shown when the app is newer than the installed service. -->
+                        <Border Classes="banner warning" Margin="0,0,0,10" IsVisible="{Binding ServiceOutdated}">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <c:Icon Classes="lead" Data="{StaticResource IconAlert}" />
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"
+                                           Text="Arka plandaki servis eski sürümde; yeni özellikler için güncellenmesi gerekiyor. Güncelleme sırasında bağlantı kısa süre kesilir." />
+                                <Button Grid.Column="2" Classes="primary" Margin="12,0,0,0" Content="Servisi güncelle"
+                                        Command="{Binding InstallServiceCommand}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Classes="banner warning" Margin="0,0,0,10" IsVisible="{Binding EngineMissing}">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <c:Icon Classes="lead" Data="{StaticResource IconAlert}" />
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"
+                                           Text="OpenVPN bulunamadı. Bağlanabilmek için OpenVPN topluluk sürümünü kurun." />
+                            </Grid>
+                        </Border>
+
+                        <!-- A newer version has been published: one line that leads to the Güncellemeler page. -->
+                        <Border Classes="banner" Margin="0,0,0,10" IsVisible="{Binding ShowUpdateStrip}">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                <c:Icon Classes="lead" Data="{StaticResource IconDownload}" />
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"
+                                           Text="{Binding UpdateTitle}" />
+                                <Button Grid.Column="2" Margin="12,0,0,0" Content="Ayrıntıları göster"
+                                        Command="{Binding ShowUpdatesTabCommand}" />
+                                <Button Grid.Column="3" Classes="icon" Margin="4,0,0,0"
+                                        Command="{Binding DismissUpdateStripCommand}"
+                                        ToolTip.Tip="Bildirimi kapatır; Güncellemeler sayfasındaki işaret kalır.">
+                                    <c:Icon Data="{StaticResource IconClose}" Size="15" />
+                                </Button>
+                            </Grid>
+                        </Border>
+
+                        <!-- The outcome of the last thing the user did. -->
+                        <Border Classes="banner error" Margin="0,0,0,10" IsVisible="{Binding HasError}">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <c:Icon Classes="lead" Data="{StaticResource IconAlert}" />
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"
+                                           Text="{Binding Error}" />
+                                <Button Grid.Column="2" Classes="icon" Margin="4,0,0,0" ToolTip.Tip="Kapat"
+                                        Command="{Binding DismissMessagesCommand}">
+                                    <c:Icon Data="{StaticResource IconClose}" Size="15" />
+                                </Button>
+                            </Grid>
+                        </Border>
+                        <Border Classes="banner" Margin="0,0,0,10" IsVisible="{Binding HasNotice}">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <c:Icon Classes="lead" Data="{StaticResource IconCheck}" />
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"
+                                           Text="{Binding Notice}" />
+                                <Button Grid.Column="2" Classes="icon" Margin="4,0,0,0" ToolTip.Tip="Kapat"
+                                        Command="{Binding DismissMessagesCommand}">
+                                    <c:Icon Data="{StaticResource IconClose}" Size="15" />
+                                </Button>
                             </Grid>
                         </Border>
                     </StackPanel>
-                </ScrollViewer>
-            </TabItem>
 
-            <TabItem Header="Sorun giderme">
-                <DockPanel Margin="0,12,0,0">
-                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-                        <TextBlock Classes="muted" VerticalAlignment="Center"
-                                   Text="Bir şey çalışmıyorsa aşağıdaki kayıtlar nedenini gösterir. Yardım isterken bunları kopyalayıp gönderebilirsiniz; içlerinde parolanız bulunmaz." />
-                        <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Kayıtları kopyala"
-                                Command="{Binding CopyLogCommand}" />
-                    </Grid>
-                    <TextBox IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
-                             FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
-                             Text="{Binding LogText}" />
+                    <Panel>
+                        <views:HomePage Classes="page" IsVisible="{Binding IsHomePage}" />
+                        <views:ServersPage Classes="page" IsVisible="{Binding IsServersPage}" />
+                        <views:SettingsPage Classes="page" IsVisible="{Binding IsSettingsPage}" />
+                        <views:UpdatesPage Classes="page" IsVisible="{Binding IsUpdatesPage}" />
+                        <views:LogPage Classes="page" IsVisible="{Binding IsLogPage}" />
+                    </Panel>
                 </DockPanel>
-            </TabItem>
-        </TabControl>
-    </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- Adding a program: a panel over the window, with what is running now to pick from. -->
+        <Panel IsVisible="{Binding IsAddingApp}">
+            <Border Background="{DynamicResource AvScrim}" PointerPressed="OnScrimPressed" />
+            <Border Classes="card" Width="480" MaxHeight="540" Padding="0" Margin="0,40"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    BoxShadow="0 16 48 0 #59000000">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="20,14,10,0">
+                        <TextBlock Classes="pageTitle" VerticalAlignment="Center" Text="Uygulama ekle" />
+                        <Button Grid.Column="1" Classes="icon" ToolTip.Tip="Kapat" Command="{Binding CloseAddAppCommand}">
+                            <c:Icon Data="{StaticResource IconClose}" Size="16" />
+                        </Button>
+                    </Grid>
+
+                    <TextBox x:Name="AppSearchBox" DockPanel.Dock="Top" Margin="20,12,20,0"
+                             Text="{Binding AppSearch}" PlaceholderText="{Binding AppSearchHint}">
+                        <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding SubmitAppSearchCommand}" />
+                        </TextBox.KeyBindings>
+                        <TextBox.InnerLeftContent>
+                            <c:Icon Data="{StaticResource IconSearch}" Size="15" Margin="10,0,0,0"
+                                    Foreground="{DynamicResource AvTextFaint}" VerticalAlignment="Center" />
+                        </TextBox.InnerLeftContent>
+                    </TextBox>
+
+                    <Border DockPanel.Dock="Bottom" Classes="divided" Padding="20,12" Margin="0,8,0,0">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <Button Command="{Binding BrowseAppCommand}" IsVisible="{Binding CanBrowseForApp}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <c:Icon Data="{StaticResource IconFolder}" Size="15" />
+                                    <TextBlock Text="Dosyadan seç…" />
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="2" Classes="primary" MinWidth="90" Content="Bitti"
+                                    Command="{Binding CloseAddAppCommand}" />
+                        </Grid>
+                    </Border>
+
+                    <!-- What was typed, as a name of its own: for a program that is not running. -->
+                    <Button DockPanel.Dock="Top" Classes="ghost" Margin="12,8,12,0" Padding="8,7"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            IsVisible="{Binding CanAddSearched}" Command="{Binding AddSearchedAppCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <c:Icon Data="{StaticResource IconPlus}" Size="16" Foreground="{DynamicResource AvAccentText}" />
+                            <TextBlock Text="{Binding AddSearchedText}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="20,12,12,2">
+                        <TextBlock Classes="faint" VerticalAlignment="Center" Text="{Binding AvailableHeading}" />
+                        <Button Grid.Column="1" Classes="icon" ToolTip.Tip="Listeyi yenile"
+                                Command="{Binding RefreshRunningAppsCommand}">
+                            <c:Icon Data="{StaticResource IconRefresh}" Size="14" />
+                        </Button>
+                    </Grid>
+
+                    <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="20,4,20,8"
+                               IsVisible="{Binding !RunningApps.Count}" Text="{Binding AvailableEmptyText}" />
+
+                    <ScrollViewer>
+                        <ItemsControl ItemsSource="{Binding RunningApps}" Margin="12,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AvailableApp">
+                                    <Button Classes="ghost" Padding="8,6" HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Stretch" Command="{Binding AddCommand}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Classes="appIcon" Classes.has="{Binding HasIcon}" Margin="0,0,12,0">
+                                                <Panel>
+                                                    <TextBlock Text="{Binding Initial}" IsVisible="{Binding !HasIcon}" />
+                                                    <Image Width="28" Height="28" Source="{Binding Icon}"
+                                                           IsVisible="{Binding HasIcon}" />
+                                                </Panel>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Title}" />
+                                                <TextBlock Classes="faint" TextWrapping="NoWrap"
+                                                           TextTrimming="CharacterEllipsis" Text="{Binding Detail}" />
+                                            </StackPanel>
+                                            <c:Icon Grid.Column="2" Data="{StaticResource IconPlus}" Size="16"
+                                                    Margin="12,0,4,0" VerticalAlignment="Center"
+                                                    Foreground="{DynamicResource AvTextMuted}" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Panel>
+    </Panel>
 </Window>

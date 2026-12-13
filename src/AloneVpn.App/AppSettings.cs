@@ -25,6 +25,15 @@ internal sealed class AppSettings
     /// <summary>The user has been told once what closing the window does.</summary>
     public bool CloseNoticeShown { get; set; }
 
+    /// <summary>
+    /// Programs the user switched off on the list without removing them. The
+    /// service knows nothing of these: its list holds only what is in the tunnel.
+    /// </summary>
+    public List<string> PausedApps { get; set; } = [];
+
+    /// <summary>Where a listed program was last seen (file name to full path), so its icon can be shown while it is closed.</summary>
+    public Dictionary<string, string> AppPaths { get; set; } = [];
+
     private static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AloneVpn", "settings.json");
 

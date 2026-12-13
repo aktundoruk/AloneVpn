@@ -13,6 +13,7 @@ public partial class CloseNoticeWindow : Window
     public CloseNoticeWindow()
     {
         InitializeComponent();
+        WindowChrome.MatchCaption(this, "AvWindow");
     }
 
     private void OnStay(object? sender, RoutedEventArgs e) => Close(false);

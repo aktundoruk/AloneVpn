@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AloneVpn.App.ViewModels"
+             xmlns:c="using:AloneVpn.App.Controls"
+             x:Class="AloneVpn.App.Views.LogPage"
+             x:DataType="vm:MainViewModel">
+
+    <!-- The service's own account of what happened, for when something does not work. -->
+    <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+            <StackPanel Spacing="3">
+                <TextBlock Classes="pageTitle" Text="Sorun giderme" />
+                <TextBlock Classes="muted"
+                           Text="Bir şey çalışmıyorsa aşağıdaki kayıtlar nedenini gösterir. Yardım isterken kopyalayıp gönderebilirsiniz; içlerinde parolanız bulunmaz." />
+            </StackPanel>
+            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Top" Command="{Binding CopyLogCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <c:Icon Data="{StaticResource IconCopy}" Size="14" />
+                    <TextBlock Text="Kayıtları kopyala" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <TextBox IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                 FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12" FontWeight="Normal"
+                 Text="{Binding LogText}" />
+    </DockPanel>
+</UserControl>

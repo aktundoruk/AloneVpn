@@ -1,0 +1,321 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AloneVpn.App.ViewModels"
+             xmlns:c="using:AloneVpn.App.Controls"
+             x:Class="AloneVpn.App.Views.ServersPage"
+             x:DataType="vm:MainViewModel">
+
+    <!-- The VPN servers: the list, and the forms that add one or change one. -->
+    <UserControl.Styles>
+        <Style Selector="TextBox.pem">
+            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="Height" Value="84" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,monospace" />
+        </Style>
+        <Style Selector="StackPanel.form">
+            <Setter Property="Spacing" Value="14" />
+            <Setter Property="Width" Value="520" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+    </UserControl.Styles>
+
+    <Panel>
+
+        <!-- The list of servers -->
+        <DockPanel IsVisible="{Binding ShowProfileList}">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,14">
+                <StackPanel Spacing="3">
+                    <TextBlock Classes="pageTitle" Text="Sunucular" />
+                    <TextBlock Classes="muted"
+                               Text="Bağlanacağınız VPN sunucuları. Adres, kullanıcı adı ve parola ile ya da elinizdeki .ovpn dosyasıyla ekleyebilirsiniz." />
+                </StackPanel>
+                <Button Grid.Column="1" VerticalAlignment="Top" Margin="12,0,0,0"
+                        Command="{Binding ImportProfileCommand}" IsEnabled="{Binding CanUseService}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <c:Icon Data="{StaticResource IconFile}" Size="15" />
+                        <TextBlock Text=".ovpn dosyasından" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="2" Classes="primary" VerticalAlignment="Top" Margin="8,0,0,0"
+                        Command="{Binding StartNewProfileCommand}" IsEnabled="{Binding CanUseService}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <c:Icon Data="{StaticResource IconPlus}" Size="15" />
+                        <TextBlock Text="Sunucu ekle" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <Panel>
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8"
+                            IsVisible="{Binding !HasProfiles}">
+                    <Border Classes="iconTile" HorizontalAlignment="Center">
+                        <c:Icon Data="{StaticResource IconServer}" HorizontalAlignment="Center"
+                                VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Text="Henüz sunucu yok" />
+                    <TextBlock Classes="muted" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="340"
+                               Text="Başlamak için VPN sunucunuzun adresini, kullanıcı adınızı ve parolanızı girin." />
+                </StackPanel>
+
+                <ScrollViewer IsVisible="{Binding HasProfiles}">
+                    <ItemsControl ItemsSource="{Binding Profiles}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ProfileItem">
+                                <Border Classes="card" Padding="16,12" Margin="0,0,0,8">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                        <Border Classes="iconTile" VerticalAlignment="Center" Margin="0,0,14,0">
+                                            <c:Icon Data="{StaticResource IconServer}" HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock FontWeight="SemiBold" FontSize="14.5" Text="{Binding Name}" />
+                                            <TextBlock Classes="muted" Text="{Binding Server}" />
+                                            <TextBlock Classes="faint" Text="{Binding Credentials}" />
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Classes="icon" VerticalAlignment="Center"
+                                                ToolTip.Tip="Düzenle" Command="{Binding EditCommand}">
+                                            <c:Icon Data="{StaticResource IconEdit}" Size="16" />
+                                        </Button>
+                                        <Button Grid.Column="3" Classes="icon" VerticalAlignment="Center" Margin="2,0,0,0"
+                                                ToolTip.Tip="Sil" Command="{Binding DeleteCommand}">
+                                            <c:Icon Data="{StaticResource IconTrash}" Size="16" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Panel>
+        </DockPanel>
+
+        <!-- Adding a server -->
+        <DockPanel IsVisible="{Binding IsCreatingProfile}">
+            <StackPanel DockPanel.Dock="Top" Spacing="3" Margin="0,0,0,14">
+                <TextBlock Classes="pageTitle" Text="Yeni sunucu" />
+                <TextBlock Classes="muted"
+                           Text="Sunucunuzun adresini, kullanıcı adınızı ve parolanızı girin; gerisini uygulama sunucudan alır." />
+            </StackPanel>
+
+            <Border DockPanel.Dock="Bottom" Classes="divided" Padding="0,14,0,0" Margin="0,12,0,0">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="primary" MinWidth="130" Content="Sunucuyu ekle" IsVisible="{Binding IsServerMode}"
+                            Command="{Binding FetchFromServerCommand}" IsEnabled="{Binding CanFetch}" />
+                    <Button Classes="primary" MinWidth="130" Content="Kaydet" IsVisible="{Binding IsManualMode}"
+                            Command="{Binding SaveNewProfileCommand}" IsEnabled="{Binding CanUseService}" />
+                    <Button Content="Vazgeç" Command="{Binding CancelNewProfileCommand}" />
+                    <TextBlock Classes="muted" VerticalAlignment="Center" Margin="8,0,0,0"
+                               IsVisible="{Binding IsFetching}" Text="Sunucuya bağlanılıyor…" />
+                </StackPanel>
+            </Border>
+
+            <ScrollViewer>
+                <Panel Margin="0,0,16,0">
+
+                    <!-- The simple way: the server hands out the whole profile. -->
+                    <StackPanel Classes="form" IsVisible="{Binding IsServerMode}">
+                        <StackPanel>
+                            <TextBlock Classes="label" Text="Sunucu adresi" />
+                            <TextBox Text="{Binding NewHost}" PlaceholderText="vpn.ornek.com" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Classes="label" Text="Kullanıcı adı" />
+                            <TextBox Text="{Binding NewUsername}" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Classes="label" Text="Parola" />
+                            <TextBox PasswordChar="•" Text="{Binding NewPassword}" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Classes="label" Text="Görünen ad (isteğe bağlı)" />
+                            <TextBox Text="{Binding NewName}" PlaceholderText="Ev" />
+                        </StackPanel>
+
+                        <Border Classes="banner warning" IsVisible="{Binding HasPendingFingerprint}">
+                            <StackPanel Spacing="8">
+                                <TextBlock TextWrapping="Wrap"
+                                           Text="Bu sunucunun kimliği doğrulanamadı; kendi sunucunuzda bu normaldir (kendinden imzalı sertifika). Henüz hiçbir bilgi gönderilmedi. Adresi doğru yazdığınızdan eminseniz devam edin:" />
+                                <TextBlock Classes="mono" TextWrapping="Wrap" Text="{Binding PendingFingerprint}" />
+                                <Button HorizontalAlignment="Left" Content="Bu sunucuya güven ve devam et"
+                                        Command="{Binding TrustAndFetchCommand}" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Classes="faint"
+                                   Text="OpenVPN Connect'e adres yazarak bağlandığınız sunucularda çalışır. Sunucunuz farklıysa elinizdeki .ovpn dosyasını kullanın ya da bilgileri elle girin." />
+                        <Button Classes="ghost" HorizontalAlignment="Left" Padding="0,4"
+                                Foreground="{DynamicResource AvAccentText}"
+                                Content="Bilgileri elle gir (gelişmiş)" Command="{Binding UseManualModeCommand}" />
+                    </StackPanel>
+
+                    <!-- The detailed way, for servers that do not hand out profiles. -->
+                    <StackPanel Spacing="14" MaxWidth="640" HorizontalAlignment="Left"
+                                IsVisible="{Binding IsManualMode}">
+                        <StackPanel>
+                            <TextBlock Classes="label" Text="Görünen ad" />
+                            <TextBox Text="{Binding NewName}" />
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,90,110" ColumnSpacing="10">
+                            <StackPanel>
+                                <TextBlock Classes="label" Text="Sunucu adresi" />
+                                <TextBox Text="{Binding NewHost}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Classes="label" Text="Port" />
+                                <TextBox Text="{Binding NewPort}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Classes="label" Text="Protokol" />
+                                <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding NewProtocolIndex}">
+                                    <ComboBoxItem Content="UDP" />
+                                    <ComboBoxItem Content="TCP" />
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+
+                        <CheckBox IsChecked="{Binding NewNeedsCredentials}"
+                                  Content="Sunucu kullanıcı adı ve parola istiyor" />
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10" IsVisible="{Binding NewNeedsCredentials}">
+                            <StackPanel>
+                                <TextBlock Classes="label" Text="Kullanıcı adı" />
+                                <TextBox Text="{Binding NewUsername}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Classes="label" Text="Parola" />
+                                <TextBox PasswordChar="•" Text="{Binding NewPassword}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="label" VerticalAlignment="Bottom" Text="CA sertifikası (zorunlu)" />
+                                <Button Grid.Column="1" Classes="ghost" Padding="8,3" Margin="0,0,0,3"
+                                        Content="Dosyadan…" Command="{Binding LoadFileCommand}" CommandParameter="ca" />
+                            </Grid>
+                            <TextBox Classes="pem" Text="{Binding NewCa}" />
+                        </StackPanel>
+
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="label" VerticalAlignment="Bottom"
+                                           Text="İstemci sertifikası (sunucu istiyorsa)" />
+                                <Button Grid.Column="1" Classes="ghost" Padding="8,3" Margin="0,0,0,3"
+                                        Content="Dosyadan…" Command="{Binding LoadFileCommand}" CommandParameter="cert" />
+                            </Grid>
+                            <TextBox Classes="pem" Text="{Binding NewCertificate}" />
+                        </StackPanel>
+
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="label" VerticalAlignment="Bottom"
+                                           Text="İstemci anahtarı (sertifikayla birlikte)" />
+                                <Button Grid.Column="1" Classes="ghost" Padding="8,3" Margin="0,0,0,3"
+                                        Content="Dosyadan…" Command="{Binding LoadFileCommand}" CommandParameter="key" />
+                            </Grid>
+                            <TextBox Classes="pem" Text="{Binding NewPrivateKey}" />
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="200,*" ColumnSpacing="10">
+                            <StackPanel>
+                                <TextBlock Classes="label" Text="TLS anahtarı" />
+                                <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding NewTlsModeIndex}">
+                                    <ComboBoxItem Content="Yok" />
+                                    <ComboBoxItem Content="tls-auth" />
+                                    <ComboBoxItem Content="tls-crypt" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Classes="label" Text="Şifreleme (çoğu sunucuda boş bırakın; eski sunucularda ör. AES-256-CBC)" />
+                                <TextBox Text="{Binding NewCipher}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel IsVisible="{Binding NewUsesTlsKey}">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="label" VerticalAlignment="Bottom" Text="TLS anahtarının içeriği" />
+                                <Button Grid.Column="1" Classes="ghost" Padding="8,3" Margin="0,0,0,3"
+                                        Content="Dosyadan…" Command="{Binding LoadFileCommand}" CommandParameter="tls" />
+                            </Grid>
+                            <TextBox Classes="pem" Text="{Binding NewTlsKey}" />
+                        </StackPanel>
+
+                        <StackPanel>
+                            <TextBlock Classes="label" Text="Ek ayar satırları (isteğe bağlı)" />
+                            <TextBox Classes="pem" Height="60" Text="{Binding NewExtraLines}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Panel>
+            </ScrollViewer>
+        </DockPanel>
+
+        <!-- Changing a server that is already on the list -->
+        <DockPanel IsVisible="{Binding IsEditingProfile}">
+            <StackPanel DockPanel.Dock="Top" Spacing="3" Margin="0,0,0,14">
+                <TextBlock Classes="pageTitle" Text="Sunucuyu düzenle" />
+                <TextBlock Classes="muted" Text="{Binding EditServerText}" />
+            </StackPanel>
+
+            <Border DockPanel.Dock="Bottom" Classes="divided" Padding="0,14,0,0" Margin="0,12,0,0">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="primary" MinWidth="130" Content="Kaydet"
+                            Command="{Binding SaveEditedProfileCommand}" IsEnabled="{Binding CanFetch}" />
+                    <Button Content="Vazgeç" Command="{Binding CancelEditProfileCommand}" />
+                    <TextBlock Classes="muted" VerticalAlignment="Center" Margin="8,0,0,0"
+                               IsVisible="{Binding IsFetching}" Text="Sunucuya bağlanılıyor…" />
+                </StackPanel>
+            </Border>
+
+            <ScrollViewer>
+                <StackPanel Classes="form" Margin="0,0,16,0">
+                    <StackPanel>
+                        <TextBlock Classes="label" Text="Görünen ad" />
+                        <TextBox Text="{Binding EditName}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Classes="label" Text="Kullanıcı adı" />
+                        <TextBox Text="{Binding EditUsername}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Classes="label" Text="Parola" />
+                        <TextBox PasswordChar="•" Text="{Binding EditPassword}" PlaceholderText="{Binding EditPasswordHint}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Classes="label" Text="Sunucu adresi" />
+                        <TextBox Text="{Binding EditHost}" />
+                    </StackPanel>
+                    <TextBlock Classes="faint"
+                               Text="Adresi değiştirirseniz bağlantı bilgileri yeni adresteki sunucudan yeniden alınır; bunun için parolayı da girmeniz gerekir. Kayıtlı bağlantı bilgileri güvenlik nedeniyle pencerede gösterilmez." />
+
+                    <Border Classes="banner warning" IsVisible="{Binding HasPendingFingerprint}">
+                        <StackPanel Spacing="8">
+                            <TextBlock TextWrapping="Wrap"
+                                       Text="Bu sunucunun kimliği doğrulanamadı; kendi sunucunuzda bu normaldir (kendinden imzalı sertifika). Henüz hiçbir bilgi gönderilmedi. Adresi doğru yazdığınızdan eminseniz devam edin:" />
+                            <TextBlock Classes="mono" TextWrapping="Wrap" Text="{Binding PendingFingerprint}" />
+                            <Button HorizontalAlignment="Left" Content="Bu sunucuya güven ve devam et"
+                                    Command="{Binding TrustAndSaveEditedCommand}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card" Padding="16,14">
+                        <StackPanel Spacing="8">
+                            <TextBlock Classes="heading" Text="Bağlantı bilgilerini yenile" />
+                            <TextBlock Classes="muted"
+                                       Text="Sunucu tarafında bir şey değiştiyse (ör. sertifikası yenilendiyse) bilgileri baştan alabilirsiniz. Ad, kullanıcı adı ve kayıtlı parola yerinde kalır." />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Sunucudan yeniden al"
+                                        Command="{Binding RefetchEditedProfileCommand}" IsEnabled="{Binding CanFetch}"
+                                        ToolTip.Tip="Adresle eklenen sunucularda çalışır; parolayı girmeniz gerekir." />
+                                <Button Content=".ovpn dosyasıyla değiştir…"
+                                        Command="{Binding ReplaceEditedWithFileCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Panel>
+</UserControl>

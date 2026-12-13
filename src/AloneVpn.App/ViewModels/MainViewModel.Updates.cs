@@ -91,8 +91,8 @@ public partial class MainViewModel
     /// <summary>The mark on the tab: something new that the user has not declined.</summary>
     public bool UpdateBadge => UpdateAvailable && !UpdateSkipped;
 
-    /// <summary>The one-line announcement above the connection; closing it leaves the mark on the tab.</summary>
-    public bool ShowUpdateStrip => UpdateBadge && !UpdateStripDismissed;
+    /// <summary>The one-line announcement above the page; closing it leaves the mark on the menu. Not shown on the page it leads to.</summary>
+    public bool ShowUpdateStrip => UpdateBadge && !UpdateStripDismissed && !IsUpdatesPage;
 
     public bool ShowUpToDate => !UpdateAvailable;
     public bool CanChooseUpdate => !IsUpdating;

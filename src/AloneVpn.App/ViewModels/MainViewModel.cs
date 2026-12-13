@@ -33,7 +33,7 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>Asks the user for a profile file; returns its name and text. Set by the window.</summary>
     public Func<Task<(string Name, string Content)?>>? PickProfile { get; set; }
 
-    /// <summary>Asks the user for a program; returns the executable's file name. Set by the window.</summary>
+    /// <summary>Asks the user for a program; returns the file's path (or only its name where there is no path). Set by the window.</summary>
     public Func<Task<string?>>? PickExecutable { get; set; }
 
     public ObservableCollection<ProfileItem> Profiles { get; } = [];
@@ -57,7 +57,6 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty] private string _username = "";
     [ObservableProperty] private string _password = "";
-    [ObservableProperty] private string _newAppName = "";
     [ObservableProperty] private string _logText = "";
 
     [ObservableProperty]
@@ -81,11 +80,19 @@ public partial class MainViewModel : ViewModelBase
     public bool RedirectorMissing => Status is { RedirectorInstalled: false };
     public bool EngineMissing => Status is { EngineInstalled: false };
 
+    /// <summary>
+    /// The name and password are asked for on the home page only when there is
+    /// something to ask: none are stored yet, or the last attempt failed (a
+    /// wrong password is the usual reason). Otherwise they are changed where
+    /// the server is edited.
+    /// </summary>
     public bool ShowCredentials =>
-        SelectedProfile?.Profile.NeedsCredentials == true && Status?.Phase == TunnelPhase.Disconnected;
+        SelectedProfile?.Profile.NeedsCredentials == true
+        && Status is { Phase: TunnelPhase.Disconnected } status
+        && (!SelectedProfile.Profile.HasCredentials || status.LastError is not null);
 
     public string PasswordHint => SelectedProfile?.Profile.HasCredentials == true
-        ? "Parola kayıtlı. Değiştirmek için yenisini yazın."
+        ? "Parola kayıtlı. Değiştirmek için yenisini yazın; boş bırakırsanız kayıtlı olan kullanılır."
         : "Parola bu bilgisayarda şifreli olarak saklanır.";
 
     public string ProxyHint => Status is null or { SocksPort: 0 }
@@ -113,13 +120,13 @@ public partial class MainViewModel : ViewModelBase
             return Status.Phase switch
             {
                 TunnelPhase.Connected => IsAllTraffic
-                    ? $"{Status.ProfileName} sunucusuna bağlı · bütün internet trafiği VPN'den geçiyor"
-                    : $"{Status.ProfileName} sunucusuna bağlı · yalnızca seçili uygulamalar VPN'den geçiyor",
+                    ? $"{Status.ProfileName} · bütün internet trafiği VPN'den geçiyor"
+                    : $"{Status.ProfileName} · yalnızca seçili uygulamalar VPN'den geçiyor",
                 TunnelPhase.Disconnected => Status.LastError ?? (!HasProfiles && _listsLoaded
                     ? "Başlamak için VPN sunucunuzu ekleyin."
                     : IsAllTraffic
-                        ? "Bağlandığınızda bu bilgisayarın bütün internet trafiği VPN'den geçer."
-                        : "Yalnızca seçtiğiniz uygulamalar VPN'den geçer; diğer her şey normal bağlantınızı kullanır."),
+                        ? "Bağlandığınızda bütün internet trafiği VPN'den geçer."
+                        : "Bağlandığınızda yalnızca seçtiğiniz uygulamalar VPN'den geçer."),
                 _ => Status.ProfileName ?? "",
             };
         }
@@ -504,37 +511,172 @@ public partial class MainViewModel : ViewModelBase
         RaiseLayoutProperties();
     }
 
+    // ---- the list of programs ---------------------------------------------
+    //
+    // The service keeps one list: the programs whose traffic goes through the
+    // tunnel. The window shows a second kind beside them: programs the user
+    // switched off but did not remove. Those are remembered here, in the
+    // user's own settings, and are simply absent from the service's list.
+
+    /// <summary>What the service has, in its order.</summary>
+    private List<string> _activeApps = [];
+
+    /// <summary>What can be added; <see cref="RunningApps"/> is the part of it the search box lets through.</summary>
+    private List<AvailableApp> _available = [];
+
+    /// <summary>The "add a program" panel is open over the window.</summary>
+    [ObservableProperty] private bool _isAddingApp;
+
+    /// <summary>What is typed in that panel: narrows the list, and is itself a name that can be added.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAddSearched), nameof(AddSearchedText))]
+    private string _appSearch = "";
+
+    public bool HasApps => Apps.Count > 0;
+    public bool CanAddSearched => AppSearch.Trim().Length > 0;
+    public string AddSearchedText => $"“{TypedAppName()}” adıyla ekle";
+
+    private static bool SameApp(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
+
     [RelayCommand]
-    private async Task AddTypedAppAsync()
+    private void OpenAddApp()
     {
-        var name = NewAppName.Trim();
+        AppSearch = "";
+        IsAddingApp = true;
+        _ = RefreshRunningAppsAsync();
+    }
+
+    [RelayCommand]
+    private void CloseAddApp() => IsAddingApp = false;
+
+    partial void OnAppSearchChanged(string value) => ShowAvailable();
+
+    /// <summary>The typed text as a list entry: on Windows "discord" means "discord.exe".</summary>
+    private string TypedAppName()
+    {
+        var name = AppSearch.Trim();
+        return !LaunchesApps && name.Length > 0 && !name.Contains('.') && !name.Contains(' ') ? name + ".exe" : name;
+    }
+
+    /// <summary>Adds what was typed, for a program that is not on offer (not running, or not found).</summary>
+    [RelayCommand]
+    private async Task AddSearchedAppAsync()
+    {
+        var name = TypedAppName();
         if (name.Length == 0)
             return;
         await AddAppAsync(name);
-        NewAppName = "";
+        AppSearch = "";
+    }
+
+    /// <summary>
+    /// Enter in the search box: the one program the search has narrowed the
+    /// list down to, or, when nothing matches, the typed name itself. With
+    /// several matches left it does nothing, rather than guess.
+    /// </summary>
+    [RelayCommand]
+    private async Task SubmitAppSearchAsync()
+    {
+        if (RunningApps.Count == 1)
+        {
+            await RunningApps[0].AddCommand.ExecuteAsync(null);
+            AppSearch = "";
+        }
+        else if (RunningApps.Count == 0)
+        {
+            await AddSearchedAppAsync();
+        }
     }
 
     [RelayCommand]
     private async Task BrowseAppAsync()
     {
-        if (PickExecutable is not null && await PickExecutable() is { } executable)
-            await AddAppAsync(executable);
+        if (PickExecutable is null || await PickExecutable() is not { } executable)
+            return;
+
+        // The list holds the file name; where the file is serves only to show its icon.
+        var name = Path.GetFileName(executable);
+        if (name.Length == 0)
+            return;
+        if (Path.IsPathRooted(executable))
+            RememberPath(name, executable);
+        await AddAppAsync(name);
     }
 
-    private Task AddAppAsync(string name) => SetAppsAsync(Apps.Select(a => a.Name).Append(name));
+    private Task AddAppAsync(string name) => SetAppOnAsync(name, on: true);
 
-    private Task RemoveAppAsync(string name) =>
-        SetAppsAsync(Apps.Select(a => a.Name).Where(a => !a.Equals(name, StringComparison.OrdinalIgnoreCase)));
+    /// <summary>Takes a program off the window's list altogether, switched on or not.</summary>
+    private Task RemoveAppAsync(string name) => GuardAsync(async () =>
+    {
+        var result = _activeApps.Any(a => SameApp(a, name))
+            ? await _client.CallAsync<AppsDto>(
+                Methods.SetApps, new AppsDto(_activeApps.Where(a => !SameApp(a, name)).ToList()))
+            : new AppsDto(_activeApps);
+        if (_settings.PausedApps.RemoveAll(a => SameApp(a, name)) > 0)
+            _settings.Save();
+        ShowApps(result);
+    });
 
-    private Task SetAppsAsync(IEnumerable<string> apps) => GuardAsync(async () =>
-        ShowApps(await _client.CallAsync<AppsDto>(Methods.SetApps, new AppsDto(apps.ToList()))));
+    /// <summary>
+    /// Puts a program into the tunnel or takes it out while keeping it on the
+    /// window's list. Nothing is remembered until the service has agreed, and
+    /// a refusal puts the switch back where it was.
+    /// </summary>
+    private Task SetAppOnAsync(string name, bool on) => GuardAsync(async () =>
+    {
+        try
+        {
+            var wanted = _activeApps.Where(a => !SameApp(a, name));
+            if (on)
+                wanted = wanted.Append(name);
+            var result = await _client.CallAsync<AppsDto>(Methods.SetApps, new AppsDto(wanted.ToList()));
+
+            _settings.PausedApps.RemoveAll(a => SameApp(a, name));
+            if (!on)
+                _settings.PausedApps.Add(name);
+            _settings.Save();
+            ShowApps(result);
+        }
+        catch
+        {
+            ShowApps(new AppsDto(_activeApps));
+            throw;
+        }
+    });
 
     private void ShowApps(AppsDto apps)
     {
+        _activeApps = apps.Apps.ToList();
+
+        // Switched on from somewhere else (the command line, another user): no longer "off".
+        if (_settings.PausedApps.RemoveAll(paused => _activeApps.Any(a => SameApp(a, paused))) > 0)
+            _settings.Save();
+
+        // Where a program has to be started from here, there is nothing to switch.
+        List<string> paused = LaunchesApps ? [] : _settings.PausedApps;
+        var rows = _activeApps.Select(name => (Name: name, On: true))
+            .Concat(paused.Select(name => (Name: name, On: false)))
+            .Select(row => new TunnelledApp(
+                row.Name, row.On, LaunchesApps, RemoveAppAsync, LaunchAppAsync, SetAppOnAsync));
+
         Apps.Clear();
-        foreach (var app in apps.Apps)
-            Apps.Add(new TunnelledApp(app, LaunchesApps, RemoveAppAsync, LaunchAppAsync));
+        // By name, so that switching a program off does not move its row.
+        foreach (var row in rows.OrderBy(row => row.Title, StringComparer.CurrentCultureIgnoreCase))
+        {
+            Apps.Add(row);
+            _ = ShowIconAsync(row, row.Name, null, remember: true);
+        }
+        OnPropertyChanged(nameof(HasApps));
         _ = RefreshRunningAppsAsync(); // what is on the list is no longer offered, and the reverse
+    }
+
+    private void ShowAvailable()
+    {
+        var search = AppSearch.Trim();
+        RunningApps.Clear();
+        foreach (var app in _available)
+            if (app.Matches(search))
+                RunningApps.Add(app);
     }
 
     // ---- how programs get into the tunnel differs by system ----------------
@@ -544,27 +686,30 @@ public partial class MainViewModel : ViewModelBase
 
     public string AppsHeading => LaunchesApps
         ? "Tünelde açılacak uygulamalar"
-        : IsAllTraffic ? "Uygulama listesi (şu an kullanılmıyor)" : "Tünelden geçen uygulamalar";
+        : IsAllTraffic ? "Uygulama listesi (şu an kullanılmıyor)" : "VPN'den geçen uygulamalar";
 
     public string AppsDescription => LaunchesApps
         ? "Bir programın VPN'i kullanması için buradan başlatılması gerekir. Program zaten açıksa önce kapatın."
         : IsAllTraffic
-            ? "“Tüm trafik” seçili: bağlıyken bütün programlar VPN'den geçer. Bu liste “Seçili uygulamalar”a döndüğünüzde kullanılır."
-            : "Bu listedekiler VPN'i kullanır. Diğer her şey normal bağlantınızdan gider.";
+            ? "“Tüm trafik” seçili: bütün programlar VPN'den geçer. Bu liste “Seçili uygulamalar”a döndüğünüzde kullanılır."
+            : "Anahtarı açık olanlar VPN'i kullanır; diğer her şey normal bağlantınızdan gider.";
+
+    /// <summary>The list has no say while the whole computer is in the tunnel.</summary>
+    public double AppsOpacity => IsAllTraffic && !LaunchesApps ? 0.55 : 1;
+
+    public string AppsEmptyText => LaunchesApps
+        ? "Tünelde açmak istediğiniz programları ekleyin."
+        : "VPN'den geçmesini istediğiniz programları ekleyin; örneğin Discord.";
 
     public string AvailableHeading => LaunchesApps ? "Yüklü uygulamalar" : "Çalışan uygulamalar";
 
-    public string AvailableDescription => LaunchesApps
-        ? "Bu bilgisayarda kurulu masaüstü uygulamaları."
-        : "Şu an penceresi açık olan programlar.";
-
     public string AvailableEmptyText => LaunchesApps
-        ? "Menüde görünen kurulu bir uygulama bulunamadı. Komutu soldaki kutuya yazarak ekleyebilirsiniz."
-        : "Penceresi açık bir program bulunamadı.";
+        ? "Aramaya uyan kurulu bir uygulama yok. Komutunu yukarıya yazarak ekleyebilirsiniz."
+        : "Aramaya uyan, penceresi açık bir program yok. Adını yukarıya yazarak ya da dosyasını seçerek ekleyebilirsiniz.";
 
-    public string TypedAppHint => LaunchesApps
-        ? "Komutu yazarak ekleyin (ör. discord):"
-        : "Program adını yazarak ekleyin (ör. Discord.exe):";
+    public string AppSearchHint => LaunchesApps
+        ? "Ara ya da komutu yazın (ör. discord)"
+        : "Ara ya da program adını yazın (ör. Discord.exe)";
 
     public bool CanBrowseForApp => !LaunchesApps;
 
@@ -582,12 +727,12 @@ public partial class MainViewModel : ViewModelBase
         _shownLaunchesApps = LaunchesApps;
         foreach (var name in new[]
                  {
-                     nameof(LaunchesApps), nameof(AppsHeading), nameof(AppsDescription), nameof(AvailableHeading),
-                     nameof(AvailableDescription), nameof(AvailableEmptyText), nameof(TypedAppHint),
-                     nameof(CanBrowseForApp),
+                     nameof(LaunchesApps), nameof(AppsHeading), nameof(AppsDescription), nameof(AppsOpacity),
+                     nameof(AppsEmptyText), nameof(AvailableHeading), nameof(AvailableEmptyText),
+                     nameof(AppSearchHint), nameof(CanBrowseForApp), nameof(AddSearchedText),
                  })
             OnPropertyChanged(name);
-        ShowApps(new AppsDto(Apps.Select(a => a.Name).ToList()));
+        ShowApps(new AppsDto(_activeApps));
     }
 
     private Task LaunchAppAsync(string commandLine) => GuardAsync(async () =>
@@ -613,16 +758,22 @@ public partial class MainViewModel : ViewModelBase
         var launches = LaunchesApps;
         var found = await Task.Run(() => launches ? FindInstalledApps() : FindRunningApps());
         var listed = Apps.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        RunningApps.Clear();
-        foreach (var (title, detail, entry) in found)
-            if (!listed.Contains(entry))
-                RunningApps.Add(new AvailableApp(title, detail, entry, launches ? "Listeye ekle" : "Tünele al", AddAppAsync));
+        var available = new List<AvailableApp>();
+        foreach (var app in found.Where(app => !listed.Contains(app.Entry)))
+        {
+            var row = new AvailableApp(app.Title, app.Detail, app.Entry, AddAppAsync);
+            available.Add(row);
+            _ = ShowIconAsync(row, app.Entry, app.Path, remember: false);
+        }
+
+        _available = available;
+        ShowAvailable();
     }
 
     /// <summary>Linux and macOS: the installed applications; the list entry is the command that starts one.</summary>
-    private static List<(string Title, string Detail, string Entry)> FindInstalledApps() =>
+    private static List<(string Title, string Detail, string Entry, string? Path)> FindInstalledApps() =>
         (OperatingSystem.IsMacOS() ? MacApps.Installed() : DesktopApps.Installed())
-        .Select(app => (app.Name, app.CommandLine, app.CommandLine)).ToList();
+        .Select(app => (app.Name, app.CommandLine, app.CommandLine, (string?)null)).ToList();
 
     /// <summary>
     /// Parts of Windows itself that own a window but that nobody would want to send through a VPN;
@@ -636,11 +787,11 @@ public partial class MainViewModel : ViewModelBase
     };
 
     /// <summary>Windows: programs that currently show a window, one entry per executable name.</summary>
-    private static List<(string Title, string Detail, string Entry)> FindRunningApps()
+    private static List<(string Title, string Detail, string Entry, string? Path)> FindRunningApps()
     {
         var own = Environment.ProcessId;
         var ownName = Process.GetCurrentProcess().ProcessName; // another window of this app
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, (string Window, string? Path)>(StringComparer.OrdinalIgnoreCase);
         foreach (var process in Process.GetProcesses())
         {
             using (process)
@@ -652,7 +803,8 @@ public partial class MainViewModel : ViewModelBase
                         || string.IsNullOrWhiteSpace(process.MainWindowTitle))
                         continue;
                     var executable = OperatingSystem.IsWindows() ? process.ProcessName + ".exe" : process.ProcessName;
-                    result.TryAdd(executable, process.MainWindowTitle);
+                    if (!result.ContainsKey(executable))
+                        result[executable] = (process.MainWindowTitle, ProcessPath(process)); // the path is for its icon
                 }
                 catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException)
                 {
@@ -662,7 +814,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         return result.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(p => (DisplayFormat.AppName(p.Key), p.Value, p.Key)).ToList();
+            .Select(p => (DisplayFormat.AppName(p.Key), p.Value.Window, p.Key, p.Value.Path)).ToList();
     }
 
     /// <summary>Installs and starts the background service; the system asks for administrator approval once.</summary>

@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AloneVpn.App.ViewModels"
+             xmlns:c="using:AloneVpn.App.Controls"
+             x:Class="AloneVpn.App.Views.UpdatesPage"
+             x:DataType="vm:MainViewModel">
+
+    <UserControl.Resources>
+        <!-- One line of a release's description: a version, a heading, a list item or plain text. -->
+        <DataTemplate x:Key="NoteTemplate" x:DataType="vm:UpdateNoteItem">
+            <Panel>
+                <TextBlock IsVisible="{Binding IsVersion}" FontSize="14.5" FontWeight="SemiBold" Margin="0,10,0,2"
+                           Text="{Binding Text}" />
+                <TextBlock IsVisible="{Binding IsHeading}" FontWeight="SemiBold" Margin="0,8,0,2"
+                           TextWrapping="Wrap" Text="{Binding Text}" />
+                <Grid IsVisible="{Binding IsBullet}" ColumnDefinitions="Auto,*" Margin="4,2,0,2">
+                    <TextBlock Text="•" Margin="0,0,8,0" Foreground="{DynamicResource AvTextFaint}" />
+                    <TextBlock Grid.Column="1" TextWrapping="Wrap" Text="{Binding Text}" />
+                </Grid>
+                <TextBlock IsVisible="{Binding IsParagraph}" TextWrapping="Wrap" Margin="0,2"
+                           Text="{Binding Text}" />
+            </Panel>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="pageTitle" Margin="0,0,0,14" Text="Güncellemeler" />
+
+        <ScrollViewer>
+            <StackPanel Spacing="10" Margin="0,0,16,0">
+
+                <!-- The installed version, and the check itself. -->
+                <Border Classes="card" Padding="18,14">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="heading" Text="{Binding VersionText}" />
+                            <TextBlock Classes="muted" Text="{Binding UpdateStatusText}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0"
+                                IsEnabled="{Binding CanCheckForUpdates}"
+                                Command="{Binding CheckForUpdatesNowCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <c:Icon Data="{StaticResource IconRefresh}" Size="14" />
+                                <TextBlock Text="Güncellemeleri denetle" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- The newer version: what it is, what changed, what it needs. -->
+                <Border Classes="card" IsVisible="{Binding UpdateAvailable}">
+                    <StackPanel Spacing="14">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="3">
+                                <TextBlock FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           Text="{Binding UpdateTitle}" />
+                                <TextBlock Classes="muted" Text="{Binding UpdateDetail}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0"
+                                        VerticalAlignment="Top" IsVisible="{Binding CanChooseUpdate}">
+                                <Button Content="{Binding SkipButtonText}"
+                                        Command="{Binding ToggleSkipUpdateCommand}"
+                                        ToolTip.Tip="Atlanan sürüm için bildirim gösterilmez; sonraki sürümler yine bildirilir." />
+                                <Button Classes="primary" Content="{Binding UpdateButtonText}"
+                                        Command="{Binding InstallUpdateCommand}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Width="220" Spacing="5" Margin="12,0,0,0"
+                                        VerticalAlignment="Top" IsVisible="{Binding IsUpdating}">
+                                <TextBlock Classes="muted" Text="{Binding UpdateProgressText}" />
+                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateProgress}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Classes="banner warning" IsVisible="{Binding HasServerNotes}">
+                            <StackPanel Spacing="4">
+                                <TextBlock FontWeight="SemiBold" TextWrapping="Wrap"
+                                           Text="Bu güncelleme VPN sunucusunda da değişiklik gerektiriyor" />
+                                <TextBlock Classes="muted"
+                                           Text="Sunucuyu siz yönetmiyorsanız güncellemeden önce yöneticisine danışın." />
+                                <ItemsControl ItemsSource="{Binding ServerNotes}"
+                                              ItemTemplate="{StaticResource NoteTemplate}" />
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="heading" Text="Neler değişti" />
+                            <ItemsControl ItemsSource="{Binding UpdateNotes}"
+                                          ItemTemplate="{StaticResource NoteTemplate}" />
+                        </StackPanel>
+
+                        <Button Classes="ghost" HorizontalAlignment="Left" Padding="0,4"
+                                Foreground="{DynamicResource AvAccentText}"
+                                Command="{Binding OpenUpdatePageCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <TextBlock Text="Sürüm sayfasını GitHub'da aç" />
+                                <c:Icon Data="{StaticResource IconExternal}" Size="14" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

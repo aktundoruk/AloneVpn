@@ -38,8 +38,32 @@ public partial class MainViewModel
     [ObservableProperty] private bool _qualityPoor;
     [ObservableProperty] private IList<Point> _trendPoints = [];
 
-    /// <summary>Bound to the tab strip so the window can take the user where the next step is.</summary>
-    [ObservableProperty] private int _selectedTabIndex;
+    /// <summary>
+    /// Which page is shown, bound to the menu so the window can take the user
+    /// where the next step is: 0 home, 1 servers, 2 settings, 3 updates, 4 log.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(
+        nameof(IsHomePage), nameof(IsServersPage), nameof(IsSettingsPage), nameof(IsUpdatesPage), nameof(IsLogPage),
+        nameof(ShowUpdateStrip))]
+    private int _selectedTabIndex;
+
+    public bool IsHomePage => SelectedTabIndex == 0;
+    public bool IsServersPage => SelectedTabIndex == 1;
+    public bool IsSettingsPage => SelectedTabIndex == 2;
+    public bool IsUpdatesPage => SelectedTabIndex == UpdatesTab;
+    public bool IsLogPage => SelectedTabIndex == 4;
+
+    /// <summary>The version in a corner of the window.</summary>
+    public string ShortVersionText => AppVersion.Length > 0 ? "Sürüm " + AppVersion : "";
+
+    /// <summary>Closes the message strips above the page.</summary>
+    [RelayCommand]
+    private void DismissMessages()
+    {
+        Error = "";
+        Notice = "";
+    }
 
     /// <summary>The installed service is from another version of the program than this window.</summary>
     public bool ServiceOutdated => Status is { } status && AppVersion.Length > 0 && status.Version != AppVersion;

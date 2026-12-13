@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AloneVpn.App.ViewModels"
+             x:Class="AloneVpn.App.Views.SettingsPage"
+             x:DataType="vm:MainViewModel">
+
+    <!-- How the app itself behaves. Each choice takes effect the moment it is changed. -->
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Spacing="3" Margin="0,0,0,14">
+            <TextBlock Classes="pageTitle" Text="Ayarlar" />
+            <TextBlock Classes="muted" Text="Değişiklikler anında geçerli olur." />
+        </StackPanel>
+
+        <ScrollViewer>
+            <StackPanel Spacing="8" Margin="0,0,16,0">
+
+                <Border Classes="card" Padding="18,14" IsVisible="{Binding CanStartWithSystem}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="heading" Text="Windows açıldığında başlat" />
+                            <TextBlock Classes="muted"
+                                       Text="Uygulama penceresi açılmadan, saatin yanındaki simgelerin arasında başlar. VPN'e kendiliğinden bağlanmaz." />
+                        </StackPanel>
+                        <ToggleButton Grid.Column="1" Theme="{StaticResource Switch}" Margin="16,0,0,0"
+                                      IsChecked="{Binding StartWithSystem}" />
+                    </Grid>
+                </Border>
+
+                <Border Classes="card" Padding="18,14" IsVisible="{Binding HasBackgroundMode}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="heading" Text="Pencere kapatılınca arka planda çalış" />
+                            <TextBlock Classes="muted"
+                                       Text="Açıkken kapat tuşu pencereyi gizler, uygulama saatin yanındaki simgelerde kalır. Kapalıyken kapat tuşu uygulamadan çıkar. VPN bağlantısı her iki durumda da açık kalır." />
+                        </StackPanel>
+                        <ToggleButton Grid.Column="1" Theme="{StaticResource Switch}" Margin="16,0,0,0"
+                                      IsChecked="{Binding CloseToTray}" />
+                    </Grid>
+                </Border>
+
+                <Border Classes="card" Padding="18,14">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="heading" Text="Yeni sürüm çıktığında haber ver" />
+                            <TextBlock Classes="muted"
+                                       Text="Uygulama açılırken ve günde bir kez yeni sürüm olup olmadığına bakar. Hiçbir şey kendiliğinden kurulmaz." />
+                        </StackPanel>
+                        <ToggleButton Grid.Column="1" Theme="{StaticResource Switch}" Margin="16,0,0,0"
+                                      IsChecked="{Binding CheckForUpdates}" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

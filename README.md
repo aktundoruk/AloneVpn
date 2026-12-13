@@ -77,7 +77,7 @@ sudo ./alonevpn service install   # systemd servisi; bir kez
 ./AloneVpnApp                     # pencere uygulaması, normal kullanıcı olarak
 ```
 
-Windows'tan farkı: Linux'ta bir program, tünelin içinde **başlatılırsa** VPN'i kullanır. Uygulamalar sekmesinde yüklü masaüstü uygulamaları listelenir; listeye eklediğin programı "Tünelde başlat" ile açarsın. Program zaten açıksa (ör. Discord tek kopya çalışır) önce kapatılmalıdır. Komut satırından aynısı: `alonevpn ctl launch discord`.
+Windows'tan farkı: Linux'ta bir program, tünelin içinde **başlatılırsa** VPN'i kullanır. Ana sayfadaki "Uygulama ekle" yüklü masaüstü uygulamalarını listeler; listeye eklediğin programı "Tünelde başlat" ile açarsın. Program zaten açıksa (ör. Discord tek kopya çalışır) önce kapatılmalıdır. Komut satırından aynısı: `alonevpn ctl launch discord`.
 
 Program seni çağıran kullanıcı olarak, masaüstü oturumunun ortam değişkenleriyle çalışır; servis ortamı root yetkili hiçbir sürece vermez. Kayıtlı parolalar yalnızca root'un okuyabildiği `/var/lib/alonevpn` altında durur (Linux'ta sistem servisleri için DPAPI benzeri bir şifreli depo yok).
 
@@ -169,16 +169,16 @@ scripts\build-setup.ps1              # artifacts\setup\AloneVpn-Setup-<sürüm>.
 
 ### Güncellemeler
 
-Uygulama açılırken (ve açık kaldıkça günde bir kez) GitHub'daki sürümlere bakar. Daha yenisi varsa "Güncellemeler" sekmesinde bir işaret belirir ve pencerenin üstünde tek satırlık bir bildirim çıkar. Hiçbir şey kendiliğinden kurulmaz, seçim kullanıcınındır.
+Uygulama açılırken (ve açık kaldıkça günde bir kez) GitHub'daki sürümlere bakar. Daha yenisi varsa soldaki menüde "Güncellemeler"in yanında bir işaret belirir ve pencerenin üstünde tek satırlık bir bildirim çıkar. Hiçbir şey kendiliğinden kurulmaz, seçim kullanıcınındır.
 
-"Güncellemeler" sekmesi yeni sürümü tanıtır:
+"Güncellemeler" sayfası yeni sürümü tanıtır:
 
 - **Neler değişti**: sürümün GitHub'daki açıklaması. Birkaç sürüm geride kalındıysa aradaki sürümlerin hepsi listelenir.
 - **Sunucu tarafı**: güncelleme VPN sunucusunda da bir değişiklik gerektiriyorsa ayrı, sarı bir kutuda anlatılır.
 - **Güncelle**: setup dosyasını indirir, GitHub'ın o dosya için kaydettiği SHA-256 özetiyle doğrular ve çalıştırır. Kurulum bir kez yönetici onayı ister, servisi yeniler ve uygulamayı yeniden açar; bu sırada VPN bağlantısı kısa süre kesilir.
-- **Bu sürümü atla**: o sürüm için işaret ve bildirim gösterilmez, sonraki sürümler yine bildirilir. Sürüm sekmede durmaya devam eder; aynı düğme ("Yeniden hatırlat") kararı geri alır.
+- **Bu sürümü atla**: o sürüm için işaret ve bildirim gösterilmez, sonraki sürümler yine bildirilir. Sürüm sayfada durmaya devam eder; aynı düğme ("Yeniden hatırlat") kararı geri alır.
 
-Denetim aynı sekmedeki "Yeni sürüm çıktığında haber ver" kutusuyla tümüyle kapatılabilir; "Güncellemeleri denetle" düğmesi elle bakar. Denetim sırasında GitHub'a yalnızca programın adı ve sürümü gider. Linux ve macOS'ta kurulum dosyası olmadığı için düğme indirme sayfasını açar.
+Denetim "Ayarlar" sayfasındaki "Yeni sürüm çıktığında haber ver" anahtarıyla tümüyle kapatılabilir; "Güncellemeleri denetle" düğmesi elle bakar. Denetim sırasında GitHub'a yalnızca programın adı ve sürümü gider. Linux ve macOS'ta kurulum dosyası olmadığı için düğme indirme sayfasını açar.
 
 Sürüm yayınlarken: etiket `v<sürüm>` (ör. `v0.3.0`), taslak ya da ön sürüm değil, eki `AloneVpn-Setup-<sürüm>.exe`. Açıklama Markdown olarak yazılır; sunucuda yapılması gerekenler `## Sunucu tarafı` başlığı altına konur, uygulama o başlığın altını ayrı gösterir. Böyle bir başlık yoksa sürüm sunucuda değişiklik gerektirmiyor sayılır.
 
@@ -193,9 +193,11 @@ Uygulamada: `.ovpn` profili içe aktarma, kullanıcı adı/parola (Windows DPAPI
 
 Pencereyi kapatmak uygulamayı kapatmaz: AloneVpn saatin yanındaki simgelerin arasına yerleşir ve bunu ilk kapatışta bir kez bildirir. Simgeye tıklamak pencereyi geri getirir; sağ tık menüsünden bağlanıp bağlantıyı kesebilir, "Çıkış" ile uygulamayı tamamen kapatabilir ya da "Pencere kapatılınca arka planda çalış" seçeneğini kapatabilirsin. Uygulamadan çıkmak VPN bağlantısını kesmez; tünel servise aittir. Uygulama gizliyken yeniden başlatılırsa ikinci bir kopya açılmaz, mevcut pencere öne gelir. Pencere gizliyken servise saniyede bir yerine beş saniyede bir sorulur. (Bu davranış şimdilik yalnızca Windows'tadır.)
 
-Durum kartındaki **VPN'den geçen** anahtarı iki kip arasında geçiş yapar: **Seçili uygulamalar** (yalnızca listedeki programlar VPN'i kullanır) ve **Tüm trafik** (bilgisayarın bütün internet trafiği VPN'den geçer). Aynı seçenek saatin yanındaki simgenin menüsünde de vardır. Seçim servis tarafında saklanır, yani sonraki bağlantılarda da geçerlidir; uygulama listesi "Tüm trafik" kipinde yerinde durur ve geri dönünce kullanılır. Bağlıyken kip değiştirilirse bağlantı birkaç saniyeliğine yeniden kurulur.
+Ana sayfada, durum kartındaki ikili düğme iki kip arasında geçiş yapar: **Seçili uygulamalar** (yalnızca listedeki programlar VPN'i kullanır) ve **Tüm trafik** (bilgisayarın bütün internet trafiği VPN'den geçer). Aynı seçenek saatin yanındaki simgenin menüsünde de vardır. Seçim servis tarafında saklanır, yani sonraki bağlantılarda da geçerlidir; uygulama listesi "Tüm trafik" kipinde yerinde durur ve geri dönünce kullanılır. Bağlıyken kip değiştirilirse bağlantı birkaç saniyeliğine yeniden kurulur.
 
-"Ayarlar" sekmesinde: **Windows açıldığında AloneVpn'i başlat** (uygulama penceresi açılmadan saatin yanındaki simgelerde başlar; kullanıcıya özeldir, yönetici onayı istemez, istenince kapatılır), pencere kapatılınca arka planda çalışma ve yeni sürüm bildirimi. "Sunucular" sekmesindeki **Düzenle** ile bir sunucunun adı, kullanıcı adı ve parolası değiştirilebilir; adres değiştirilirse ya da "Sunucudan yeniden al" denirse bağlantı bilgileri sunucudan baştan alınır, `.ovpn` ile eklenen sunucu başka bir dosyayla değiştirilebilir. Kayıtlı profilin kendisi (özel anahtar içerebilir) pencereye hiç verilmez.
+Ana sayfadaki listede her programın bir anahtarı vardır: kapatılan program listede kalır ama VPN'den geçmez, çöp kutusu simgesi onu listeden siler. "Uygulama ekle" o an çalışan programları simgeleriyle gösterir; çalışmayan bir program adını yazarak ya da dosyasını seçerek eklenir.
+
+"Ayarlar" sayfasında: **Windows açıldığında başlat** (uygulama penceresi açılmadan saatin yanındaki simgelerde başlar; kullanıcıya özeldir, yönetici onayı istemez, istenince kapatılır), pencere kapatılınca arka planda çalışma ve yeni sürüm bildirimi. "Sunucular" sayfasındaki kalem simgesiyle (düzenle) bir sunucunun adı, kullanıcı adı ve parolası değiştirilebilir; adres değiştirilirse ya da "Sunucudan yeniden al" denirse bağlantı bilgileri sunucudan baştan alınır, `.ovpn` ile eklenen sunucu başka bir dosyayla değiştirilebilir. Kayıtlı profilin kendisi (özel anahtar içerebilir) pencereye hiç verilmez.
 
 ```powershell
 scripts\publish-windows.ps1          # artifacts\app-win-x64 klasörünü üretir

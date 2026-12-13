@@ -60,5 +60,6 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(ModeHint));
         OnPropertyChanged(nameof(AppsHeading));
         OnPropertyChanged(nameof(AppsDescription));
+        OnPropertyChanged(nameof(AppsOpacity));
     }
 }

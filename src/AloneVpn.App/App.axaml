@@ -9,7 +9,92 @@
         <local:ViewLocator />
     </Application.DataTemplates>
 
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="/Styles/Icons.axaml" />
+                <ResourceInclude Source="/Styles/ControlThemes.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!--
+              The app's colours, once for each theme. Views name these (Av*) and
+              never a colour of their own, so the two themes stay in step. The
+              green is the tunnel colour of the icon (scripts/make-icon.ps1).
+            -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="AvWindow" Color="#111418" />
+                    <SolidColorBrush x:Key="AvSidebar" Color="#0B0D10" />
+                    <SolidColorBrush x:Key="AvCard" Color="#181C22" />
+                    <SolidColorBrush x:Key="AvLine" Color="#262C35" />
+                    <SolidColorBrush x:Key="AvSubtle" Color="#1F242C" />
+                    <SolidColorBrush x:Key="AvHover" Color="#272D37" />
+                    <SolidColorBrush x:Key="AvPressed" Color="#2E3541" />
+                    <SolidColorBrush x:Key="AvText" Color="#EEF0F3" />
+                    <SolidColorBrush x:Key="AvTextMuted" Color="#9BA4B2" />
+                    <SolidColorBrush x:Key="AvTextFaint" Color="#6C7584" />
+                    <SolidColorBrush x:Key="AvAccent" Color="#34D399" />
+                    <SolidColorBrush x:Key="AvAccentHover" Color="#5BDDAE" />
+                    <SolidColorBrush x:Key="AvAccentPressed" Color="#2BB884" />
+                    <SolidColorBrush x:Key="AvAccentStrong" Color="#10B981" />
+                    <SolidColorBrush x:Key="AvAccentText" Color="#34D399" />
+                    <SolidColorBrush x:Key="AvAccentSoft" Color="#1F34D399" />
+                    <SolidColorBrush x:Key="AvOnAccent" Color="#04261A" />
+                    <SolidColorBrush x:Key="AvWarningText" Color="#F2B84B" />
+                    <SolidColorBrush x:Key="AvWarningSoft" Color="#24F2B84B" />
+                    <SolidColorBrush x:Key="AvDangerText" Color="#F47C7F" />
+                    <SolidColorBrush x:Key="AvDangerSoft" Color="#26F47C7F" />
+                    <SolidColorBrush x:Key="AvSwitchOff" Color="#3A424F" />
+                    <SolidColorBrush x:Key="AvScrim" Color="#A6000000" />
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#34D399" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#5BDDAE" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#2BB884" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#34D399" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AvWindow" Color="#F6F7F9" />
+                    <SolidColorBrush x:Key="AvSidebar" Color="#ECEEF1" />
+                    <SolidColorBrush x:Key="AvCard" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="AvLine" Color="#E1E4E9" />
+                    <SolidColorBrush x:Key="AvSubtle" Color="#F0F2F5" />
+                    <SolidColorBrush x:Key="AvHover" Color="#E6E9ED" />
+                    <SolidColorBrush x:Key="AvPressed" Color="#DADEE4" />
+                    <SolidColorBrush x:Key="AvText" Color="#14171B" />
+                    <SolidColorBrush x:Key="AvTextMuted" Color="#5A6371" />
+                    <SolidColorBrush x:Key="AvTextFaint" Color="#8891A0" />
+                    <SolidColorBrush x:Key="AvAccent" Color="#059669" />
+                    <SolidColorBrush x:Key="AvAccentHover" Color="#047857" />
+                    <SolidColorBrush x:Key="AvAccentPressed" Color="#065F46" />
+                    <SolidColorBrush x:Key="AvAccentStrong" Color="#059669" />
+                    <SolidColorBrush x:Key="AvAccentText" Color="#047857" />
+                    <SolidColorBrush x:Key="AvAccentSoft" Color="#1F10B981" />
+                    <SolidColorBrush x:Key="AvOnAccent" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="AvWarningText" Color="#8A5A00" />
+                    <SolidColorBrush x:Key="AvWarningSoft" Color="#33F2B84B" />
+                    <SolidColorBrush x:Key="AvDangerText" Color="#B4282C" />
+                    <SolidColorBrush x:Key="AvDangerSoft" Color="#1FE5484D" />
+                    <SolidColorBrush x:Key="AvSwitchOff" Color="#C3C9D2" />
+                    <SolidColorBrush x:Key="AvScrim" Color="#66000000" />
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#059669" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#047857" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#065F46" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#047857" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- What the Fluent controls left as they are (text boxes, lists, progress) take their accent from. -->
+            <Color x:Key="SystemAccentColor">#10B981</Color>
+            <Color x:Key="SystemAccentColorLight1">#34D399</Color>
+            <Color x:Key="SystemAccentColorLight2">#34D399</Color>
+            <Color x:Key="SystemAccentColorLight3">#6EE7B7</Color>
+            <Color x:Key="SystemAccentColorDark1">#059669</Color>
+            <Color x:Key="SystemAccentColorDark2">#047857</Color>
+            <Color x:Key="SystemAccentColorDark3">#065F46</Color>
+        </ResourceDictionary>
+    </Application.Resources>
+
     <Application.Styles>
         <Fluent2Theme />
+        <StyleInclude Source="/Styles/Controls.axaml" />
     </Application.Styles>
 </Application>

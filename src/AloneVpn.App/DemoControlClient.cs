@@ -19,18 +19,21 @@ internal sealed class DemoControlClient(string scenario) : ControlClient
     private readonly DateTimeOffset _since = DateTimeOffset.Now - TimeSpan.FromSeconds(754);
     private int _tick;
     private TunnelMode _mode = TunnelMode.SelectedApps;
+    private List<string> _apps = scenario == "empty" ? [] : ["Discord.exe", "Telegram.exe"];
 
     public override Task<JsonElement?> CallAsync(
         string method, object? parameters = null, CancellationToken cancellation = default)
     {
         if (method == Methods.SetMode && parameters is ModeRequest request)
             _mode = request.Mode;
+        if (method == Methods.SetApps && parameters is AppsDto wanted)
+            _apps = wanted.Apps.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         object answer = method switch
         {
             Methods.Status or Methods.Connect or Methods.Disconnect or Methods.Launch or Methods.SetMode => Status(),
             Methods.ListProfiles or Methods.DeleteProfile or Methods.SetCredentials => Profiles(),
-            Methods.GetApps or Methods.SetApps => new AppsDto(["Discord.exe", "Telegram.exe"]),
+            Methods.GetApps or Methods.SetApps => new AppsDto(_apps),
             Methods.Log => new LogDto(3,
             [
                 "21:40:02 'Ev' sunucusuna bağlanılıyor",
