@@ -1,0 +1,19 @@
+<Project>
+  <!--
+    Each system is released on its own, with a version of its own:
+
+      Windows   <Version> in src/AloneVpn/AloneVpn.csproj and src/AloneVpn.App/AloneVpn.App.csproj
+                (scripts/build-setup.ps1 reads it there); releases are tagged v<version>.
+      macOS     MacVersion below, used for every build that targets macOS (-r osx-*);
+                releases are tagged mac-v<version> (scripts/build-macos-pkg.sh).
+
+    This file is imported after the project files, so it can override their <Version>.
+    The app finds its updates by the tag of its own system (UpdateCheck.TagPrefix).
+  -->
+  <PropertyGroup>
+    <MacVersion>0.5.0</MacVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('osx'))">
+    <Version>$(MacVersion)</Version>
+  </PropertyGroup>
+</Project>

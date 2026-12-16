@@ -2,7 +2,15 @@
 
 Yalnızca seçtiğin uygulamaların trafiğini tünele sokan OpenVPN istemcisi. Sistemin geri kalanı normal internet bağlantısını kullanmaya devam eder. İstersen tek tuşla bilgisayarın bütün trafiğini VPN'den geçirebilir, aynı tuşla geri dönebilirsin (Windows).
 
-**[İndir (Windows, Mac)](https://github.com/aktundoruk/AloneVpn/releases/latest)** · kurulumda ne olur: [Windows](#windowsa-kurulum), [Mac](#maca-kurulum) · Linux için hazır paket yok, kaynaktan derlenir.
+### İndir
+
+| | |
+|---|---|
+| **Windows** (64 bit) | **[AloneVpn-Setup-0.5.0.exe](https://github.com/aktundoruk/AloneVpn/releases/download/v0.5.0/AloneVpn-Setup-0.5.0.exe)** · [kurulumda ne olur](#windowsa-kurulum) |
+| **Mac** (Apple Silicon: M1 ve sonrası, macOS 12+) | **[AloneVpn-Setup-0.5.0.pkg](https://github.com/aktundoruk/AloneVpn/releases/download/mac-v0.5.0/AloneVpn-Setup-0.5.0.pkg)** · [kurulumda ne olur](#maca-kurulum) |
+| Linux | hazır paket yok, [kaynaktan derlenir](#masaüstü-uygulaması-linux) |
+
+Bağlantıya tıklayınca dosya iner; çift tıklayıp kurarsın. Windows ve Mac ayrı sürümlerle ilerler (Windows `v0.5.0`, Mac `mac-v0.5.0` gibi); bütün sürümler: [Releases](https://github.com/aktundoruk/AloneVpn/releases).
 
 ## Önce: bir OpenVPN sunucusu gerekir
 
@@ -85,13 +93,17 @@ Program seni çağıran kullanıcı olarak, masaüstü oturumunun ortam değişk
 
 ## Mac'e kurulum
 
-Kurulum dosyası [son sürümün sayfasında](https://github.com/aktundoruk/AloneVpn/releases/latest), "Assets" başlığının altındadır: `AloneVpn-Setup-<sürüm>.pkg` (Apple Silicon, macOS 12 ve sonrası). Çift tıklamak yeterli; kurulum bir kez yönetici parolası ister. Kurulum:
+Kurulum dosyasını [buradan indir](https://github.com/aktundoruk/AloneVpn/releases/download/mac-v0.5.0/AloneVpn-Setup-0.5.0.pkg) (Apple Silicon, macOS 12 ve sonrası; her sürümde [Releases](https://github.com/aktundoruk/AloneVpn/releases) sayfasında "Assets" altında `AloneVpn-Setup-<sürüm>.pkg` olarak da durur). Çift tıklamak yeterli; kurulum bir kez yönetici parolası ister. Kurulum:
 
 - AloneVpn'i *Uygulamalar* klasörüne kurar.
 - Arka plan servisini kurar ve başlatır (launchd); bilgisayar açılınca da çalışır. Servis, kendi `openvpn`'i ve DNS betiği yalnızca root'un yazabildiği `/usr/local/lib/alonevpn` altına kopyalanır. Homebrew ya da başka bir şey gerekmez.
 - Bittiğinde uygulamayı açar. Yeniden çalıştırıldığında mevcut kurulumu günceller; sunucular ve kayıtlı parolalar (`/var/db/alonevpn`) korunur.
 
-Paket bir Apple geliştirici kimliğiyle imzalı olmadığı için macOS ilk açılışta engeller: **Sistem Ayarları → Gizlilik ve Güvenlik → "Yine de Aç"** ile bir kez izin verilir.
+Paket bir Apple geliştirici kimliğiyle imzalı olmadığı için macOS ilk açılışta "doğrulanamadı" diyerek engeller. Bir kez izin vermek yeter:
+
+1. Uyarıyı **Tamam** ile kapat.
+2. **Sistem Ayarları → Gizlilik ve Güvenlik**'i aç, aşağı kaydır.
+3. "AloneVpn-Setup… engellendi" satırının yanındaki **Yine de Aç**'a bas, parolanı gir. Kurulum başlar.
 
 Kaldırmak için (henüz bir kaldırma düğmesi yok):
 
@@ -198,7 +210,7 @@ Uygulama açılırken (ve açık kaldıkça günde bir kez) GitHub'daki sürüml
 
 Denetim "Ayarlar" sayfasındaki "Yeni sürüm çıktığında haber ver" anahtarıyla tümüyle kapatılabilir; "Güncellemeleri denetle" düğmesi elle bakar. Denetim sırasında GitHub'a yalnızca programın adı ve sürümü gider. Mac'te "Güncelle" sürümün `.pkg` dosyasını indirip aynı şekilde doğrular, macOS'un parola penceresini bir kez gösterir ve paketi pencere açmadan kurar. Linux'ta kurulum dosyası olmadığı için düğme indirme sayfasını açar.
 
-Sürüm yayınlarken: etiket `v<sürüm>` (ör. `v0.3.0`), taslak ya da ön sürüm değil, ekleri `AloneVpn-Setup-<sürüm>.exe` (Windows) ve `AloneVpn-Setup-<sürüm>.pkg` (Mac). Bir sistemin dosyası eksikse o sistemdeki uygulama yeni sürümü yalnızca indirme sayfasına bağlantıyla bildirir. Açıklama Markdown olarak yazılır; sunucuda yapılması gerekenler `## Sunucu tarafı` başlığı altına konur, uygulama o başlığın altını ayrı gösterir. Böyle bir başlık yoksa sürüm sunucuda değişiklik gerektirmiyor sayılır.
+Windows ve Mac ayrı ayrı yayınlanır ve her uygulama yalnızca kendi sisteminin sürümlerine bakar. Windows: etiket `v<sürüm>` (ör. `v0.3.0`), eki `AloneVpn-Setup-<sürüm>.exe`. Mac: etiket `mac-v<sürüm>` (ör. `mac-v0.5.0`), eki `AloneVpn-Setup-<sürüm>.pkg`. Taslak ya da ön sürüm sayılmaz. Açıklama Markdown olarak yazılır; sunucuda yapılması gerekenler `## Sunucu tarafı` başlığı altına konur, uygulama o başlığın altını ayrı gösterir. Böyle bir başlık yoksa sürüm sunucuda değişiklik gerektirmiyor sayılır.
 
 ## Masaüstü uygulaması (Windows)
 

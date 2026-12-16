@@ -44,10 +44,14 @@ public class UpdateCheckTests : IDisposable
     private static string Release(
         string tag, string assetName = "AloneVpn-Setup-0.3.0.exe", string? url = null, string? digest = null,
         long size = 1000, string flags = "\"draft\": false, \"prerelease\": false") =>
-        ReleaseJson(tag, Native(assetName), url is null ? null : Native(url), digest, size, flags);
+        ReleaseJson(NativeTag(tag), Native(assetName), url is null ? null : Native(url), digest, size, flags);
 
     /// <summary>The cases are written for Windows' .exe; on macOS the same holds for its .pkg.</summary>
     private static string Native(string text) => text.Replace(".exe", UpdateCheck.InstallerExtension);
+
+    /// <summary>The cases are written with Windows' tags ("v0.3.0"); on macOS the same holds for "mac-v0.3.0".</summary>
+    internal static string NativeTag(string tag) =>
+        tag.StartsWith('v') ? UpdateCheck.TagPrefix + tag[1..] : tag;
 
     private static string ReleaseJson(
         string tag, string assetName, string? url, string? digest, long size, string flags) =>
@@ -88,6 +92,27 @@ public class UpdateCheckTests : IDisposable
             UpdateCheck.InstallerName("0.6.0"));
 
     [Fact]
+    public void Another_systems_releases_are_not_this_systems_updates()
+    {
+        var other = OperatingSystem.IsMacOS() ? "v0.9.0" : "mac-v0.9.0";
+        var json = "[" + Release(other).Replace(NativeTag(other), other) + "," + Release("v0.3.0") + "]";
+
+        var update = UpdateCheck.Parse(json, "0.2.0");
+
+        Assert.NotNull(update);
+        Assert.Equal("0.3.0", update.Version);
+        Assert.Equal(["0.3.0"], update.Releases!.Select(r => r.Version).ToArray());
+    }
+
+    [Theory]
+    [InlineData("mac-v0.5.0", "0.5.0", "")]
+    [InlineData("v0.5.0", "", "0.5.0")]
+    [InlineData("win-v0.5.0", "", "")]
+    [InlineData("mac-0.5.0", "", "")]
+    public void Each_system_reads_only_its_own_tags(string tag, string onMac, string onWindows) =>
+        Assert.Equal(OperatingSystem.IsMacOS() ? onMac : onWindows, UpdateCheck.TagVersion(tag)?.ToString() ?? "");
+
+    [Fact]
     public void A_newer_release_with_its_setup_program_is_offered()
     {
         var update = UpdateCheck.Parse(Release("v0.3.0"), "0.2.0");
@@ -95,10 +120,10 @@ public class UpdateCheckTests : IDisposable
         Assert.NotNull(update);
         Assert.Equal("0.3.0", update.Version);
         Assert.True(update.HasInstaller);
-        Assert.Equal(Downloads + Native("v0.3.0/AloneVpn-Setup-0.3.0.exe"), update.InstallerUrl);
+        Assert.Equal(Downloads + NativeTag("v0.3.0") + "/" + UpdateCheck.InstallerName("0.3.0"), update.InstallerUrl);
         Assert.Equal(GoodDigest, update.InstallerSha256);
         Assert.Equal(1000, update.InstallerSize);
-        Assert.Equal($"https://github.com/{UpdateCheck.Repository}/releases/tag/v0.3.0", update.PageUrl);
+        Assert.Equal($"https://github.com/{UpdateCheck.Repository}/releases/tag/{NativeTag("v0.3.0")}", update.PageUrl);
     }
 
     [Theory]
@@ -150,7 +175,7 @@ public class UpdateCheckTests : IDisposable
     public void A_release_page_outside_the_project_is_replaced_by_the_projects_own()
     {
         var json = Release("v0.3.0").Replace(
-            $"https://github.com/{UpdateCheck.Repository}/releases/tag/v0.3.0", "https://example.net/get-it-here");
+            $"https://github.com/{UpdateCheck.Repository}/releases/tag/{NativeTag("v0.3.0")}", "https://example.net/get-it-here");
 
         Assert.Equal($"https://github.com/{UpdateCheck.Repository}/releases", UpdateCheck.Parse(json, "0.2.0")!.PageUrl);
     }
@@ -291,14 +316,17 @@ public class UpdateCheckTests : IDisposable
 public class UpdateCheckSeveralReleasesTests
 {
     private static string Release(string tag, string body, string flags = "\"draft\": false, \"prerelease\": false") =>
+        ReleaseJson(UpdateCheckTests.NativeTag(tag), tag.TrimStart('v'), body, flags);
+
+    private static string ReleaseJson(string tag, string version, string body, string flags) =>
         $$"""
           {
             "tag_name": "{{tag}}", {{flags}},
             "html_url": "https://github.com/{{UpdateCheck.Repository}}/releases/tag/{{tag}}",
             "body": "{{body}}",
             "assets": [
-              { "name": "{{UpdateCheck.InstallerName(tag.TrimStart('v'))}}", "size": 1000, "digest": "sha256:{{new string('b', 64)}}",
-                "browser_download_url": "https://github.com/{{UpdateCheck.Repository}}/releases/download/{{tag}}/{{UpdateCheck.InstallerName(tag.TrimStart('v'))}}" }
+              { "name": "{{UpdateCheck.InstallerName(version)}}", "size": 1000, "digest": "sha256:{{new string('b', 64)}}",
+                "browser_download_url": "https://github.com/{{UpdateCheck.Repository}}/releases/download/{{tag}}/{{UpdateCheck.InstallerName(version)}}" }
             ]
           }
           """;
@@ -319,7 +347,7 @@ public class UpdateCheckSeveralReleasesTests
 
         Assert.NotNull(update);
         Assert.Equal("0.3.0", update.Version);
-        Assert.EndsWith("/v0.3.0/" + UpdateCheck.InstallerName("0.3.0"), update.InstallerUrl);
+        Assert.EndsWith("/" + UpdateCheckTests.NativeTag("v0.3.0") + "/" + UpdateCheck.InstallerName("0.3.0"), update.InstallerUrl);
         Assert.Equal(["0.3.0", "0.2.2", "0.2.1"], update.Releases!.Select(r => r.Version).ToArray());
         Assert.Equal("üçüncü", update.Releases![0].Changes.Single().Text);
 

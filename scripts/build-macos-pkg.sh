@@ -7,7 +7,8 @@
 # itself, the service (alonevpn), openvpn and OpenVPN's DNS script. Its
 # postinstall script installs the service from there (launchd) and opens the
 # app. The same package is what the app downloads and installs as an update,
-# so the release asset must keep this name (UpdateCheck.InstallerName).
+# so the release asset must keep this name (UpdateCheck.InstallerName) and the
+# release must be tagged mac-v<version> (UpdateCheck.TagPrefix).
 #
 # Needs the .NET SDK and Apple's command line tools. Apple Silicon only for now.
 # The result is ad-hoc signed, not with a Developer ID: macOS asks the user to
@@ -24,7 +25,9 @@ PKG_ID=com.alonevpn.pkg
 DOTNET="${DOTNET:-$(command -v dotnet || echo "$HOME/.dotnet/dotnet")}"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
-version_of() { sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$1" | head -1; }
+# macOS has a version of its own (MacVersion in Directory.Build.targets); its
+# releases are tagged mac-v<version>. Both programs are asked, as built for macOS.
+version_of() { "$DOTNET" msbuild "$1" -getProperty:Version -p:RuntimeIdentifier="$RID" 2>/dev/null | tr -d '[:space:]'; }
 VERSION="$(version_of src/AloneVpn.App/AloneVpn.App.csproj)"
 SERVICE_VERSION="$(version_of src/AloneVpn/AloneVpn.csproj)"
 if [ -z "$VERSION" ] || [ "$VERSION" != "$SERVICE_VERSION" ]; then

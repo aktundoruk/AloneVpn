@@ -33,8 +33,10 @@ public sealed class UpdateException(string message) : Exception(message);
 /// program. Nothing here installs anything: the caller decides, and the user is
 /// free to stay on the version they have.
 ///
-/// The source is the project's releases on GitHub. A release counts when it is
-/// neither a draft nor a pre-release and its tag is a version number ("v0.3.0").
+/// The source is the project's releases on GitHub. Each system is released on
+/// its own: a release counts when it is neither a draft nor a pre-release and
+/// its tag is this system's prefix and a version number ("v0.3.0" for Windows,
+/// "mac-v0.5.0" for macOS, see <see cref="TagPrefix"/>).
 /// Its setup program must be named AloneVpn-Setup-&lt;version&gt;.exe (Windows) or
 /// .pkg (macOS), be served
 /// from this project's own release downloads, and carry the SHA-256 GitHub
@@ -51,6 +53,17 @@ public static class UpdateCheck
     private const string ReleasesPage = "https://github.com/" + Repository + "/releases";
     private const string DownloadPrefix = ReleasesPage + "/download/";
     private const long MaxInstallerSize = 400L * 1024 * 1024;
+
+    /// <summary>
+    /// The start of this system's release tags. Windows keeps the plain "v" the
+    /// versions before this split understand (they ignore other tags); macOS has
+    /// releases and version numbers of its own.
+    /// </summary>
+    public static string TagPrefix => OperatingSystem.IsMacOS() ? "mac-v" : "v";
+
+    /// <summary>The version a tag of this system names, or null for another system's tag or no version.</summary>
+    internal static Version? TagVersion(string tag) =>
+        tag.StartsWith(TagPrefix, StringComparison.OrdinalIgnoreCase) ? Normalize(tag[TagPrefix.Length..]) : null;
 
     /// <summary>What this system installs from: Inno Setup's program on Windows, an installer package on macOS.</summary>
     public static string InstallerExtension => OperatingSystem.IsMacOS() ? ".pkg" : ".exe";
@@ -114,7 +127,7 @@ public static class UpdateCheck
 
             var newer = releases
                 .Where(r => r.ValueKind == JsonValueKind.Object && !Flag(r, "draft") && !Flag(r, "prerelease"))
-                .Select(r => (Release: r, Version: Normalize(Text(r, "tag_name"))))
+                .Select(r => (Release: r, Version: TagVersion(Text(r, "tag_name"))))
                 .Where(r => r.Version is not null && IsNewer(r.Version.ToString(), currentVersion))
                 .GroupBy(r => r.Version!)
                 .Select(g => g.First())
