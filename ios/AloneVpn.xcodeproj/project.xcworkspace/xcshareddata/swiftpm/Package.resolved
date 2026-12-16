@@ -1,0 +1,15 @@
+{
+  "originHash" : "d054ee7bfd993d183f9eee5e0ad6d041c3236d5a7b77fc89bb194816cec7c20f",
+  "pins" : [
+    {
+      "identity" : "partout",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/partout-io/partout",
+      "state" : {
+        "revision" : "9e26f22a0ce563555d492d021028bf12e648dab2",
+        "version" : "0.178.0"
+      }
+    }
+  ],
+  "version" : 3
+}

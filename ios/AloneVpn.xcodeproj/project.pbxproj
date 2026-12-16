@@ -8,8 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		A10000000000000000000011 /* PacketTunnel.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000007 /* PacketTunnel.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		A10000000000000000000012 /* AloneVpnKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000014 /* AloneVpnKit */; };
-		A10000000000000000000013 /* AloneVpnKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000015 /* AloneVpnKit */; };
+		A10000000000000000000012 /* TunnelRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000014 /* TunnelRuntime */; };
+		A10000000000000000000013 /* TunnelRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000015 /* TunnelRuntime */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -60,7 +60,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A10000000000000000000012 /* AloneVpnKit in Frameworks */,
+				A10000000000000000000012 /* TunnelRuntime in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -68,7 +68,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A10000000000000000000013 /* AloneVpnKit in Frameworks */,
+				A10000000000000000000013 /* TunnelRuntime in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -116,7 +116,7 @@
 			);
 			name = AloneVpn;
 			packageProductDependencies = (
-				A10000000000000000000014 /* AloneVpnKit */,
+				A10000000000000000000014 /* TunnelRuntime */,
 			);
 			productName = AloneVpn;
 			productReference = A10000000000000000000006 /* AloneVpn.app */;
@@ -139,7 +139,7 @@
 			);
 			name = PacketTunnel;
 			packageProductDependencies = (
-				A10000000000000000000015 /* AloneVpnKit */,
+				A10000000000000000000015 /* TunnelRuntime */,
 			);
 			productName = PacketTunnel;
 			productReference = A10000000000000000000007 /* PacketTunnel.appex */;
@@ -165,7 +165,7 @@
 			mainGroup = A10000000000000000000002;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				A10000000000000000000016 /* XCLocalSwiftPackageReference "AloneVpnKit" */,
+				A10000000000000000000016 /* XCLocalSwiftPackageReference "TunnelRuntime" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A10000000000000000000003 /* Products */;
@@ -376,20 +376,20 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		A10000000000000000000016 /* XCLocalSwiftPackageReference "AloneVpnKit" */ = {
+		A10000000000000000000016 /* XCLocalSwiftPackageReference "TunnelRuntime" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = AloneVpnKit;
+			relativePath = TunnelRuntime;
 		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		A10000000000000000000014 /* AloneVpnKit */ = {
+		A10000000000000000000014 /* TunnelRuntime */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = AloneVpnKit;
+			productName = TunnelRuntime;
 		};
-		A10000000000000000000015 /* AloneVpnKit */ = {
+		A10000000000000000000015 /* TunnelRuntime */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = AloneVpnKit;
+			productName = TunnelRuntime;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

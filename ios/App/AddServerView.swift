@@ -1,10 +1,11 @@
-import AloneVpnKit
+import TunnelRuntime
 import SwiftUI
 
 /// Adding a server the consumer way: address, username, password. The
-/// profile is fetched from the server and checked; storing it and connecting
-/// come with the tunnel (Faz 1).
+/// profile is fetched from the server, checked, and stored with the
+/// credentials; the home screen then offers to connect.
 struct AddServerView: View {
+    let store: ServerStore
     @State private var server = ""
     @State private var username = ""
     @State private var password = ""
@@ -13,7 +14,6 @@ struct AddServerView: View {
     @State private var pendingFingerprint: String?
 
     enum Outcome {
-        case profile(SanitizedProfile)
         case failure(String)
     }
 
@@ -53,11 +53,6 @@ struct AddServerView: View {
             if let outcome {
                 Section {
                     switch outcome {
-                    case .profile(let profile):
-                        LabeledContent("Sunucu", value: profile.server ?? "?")
-                        ForEach(profile.removed, id: \.self) { note in
-                            Text(note).font(.footnote).foregroundStyle(.secondary)
-                        }
                     case .failure(let message):
                         Text(message).foregroundStyle(.red)
                     }
@@ -85,7 +80,14 @@ struct AddServerView: View {
             switch await AccessServerClient.fetchProfile(
                 server: server, username: username, password: password, trustedFingerprint: fingerprint) {
             case .success(let text):
-                outcome = .profile(ProfileSanitizer.sanitize(text))
+                let checked = ProfileSanitizer.sanitize(text)
+                let host = AccessServerClient.profileAddress(server)?.host() ?? server
+                do {
+                    try store.save(TunnelPolicy.makeProfile(
+                        name: host, ovpn: checked.text, username: username, password: password))
+                } catch {
+                    outcome = .failure("Sunucunun profili kullanılamadı: \(error)")
+                }
             case .untrustedCertificate(let presented):
                 pendingFingerprint = presented
             case .failed(let message):
