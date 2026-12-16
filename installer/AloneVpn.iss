@@ -90,6 +90,9 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked
 [Files]
 Source: "{#SourceDir}\alonevpn.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\AloneVpnApp.exe"; DestDir: "{app}"; Flags: ignoreversion
+; The licences of what the programs carry (THIRD-PARTY-NOTICES.md lists them).
+Source: "..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Registry]
 ; The app's own "start with Windows" entry (the app writes it, per user) is removed with the program.

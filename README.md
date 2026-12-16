@@ -10,7 +10,7 @@ Yalnızca seçtiğin uygulamaların trafiğini tünele sokan OpenVPN istemcisi. 
 | **Mac** (Apple Silicon: M1 ve sonrası, macOS 12+) | **[AloneVpn-Setup-0.5.0.pkg](https://github.com/aktundoruk/AloneVpn/releases/download/mac-v0.5.0/AloneVpn-Setup-0.5.0.pkg)** · [kurulumda ne olur](#maca-kurulum) |
 | Linux | hazır paket yok, [kaynaktan derlenir](#masaüstü-uygulaması-linux) |
 
-Bağlantıya tıklayınca dosya iner; çift tıklayıp kurarsın. Windows ve Mac ayrı sürümlerle ilerler (Windows `v0.5.0`, Mac `mac-v0.5.0` gibi); bütün sürümler: [Releases](https://github.com/aktundoruk/AloneVpn/releases).
+Bağlantıya tıklayınca dosya iner; çift tıklayıp kurarsın. İçerdiği başka yazılımlar ve lisansları: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Windows ve Mac ayrı sürümlerle ilerler (Windows `v0.5.0`, Mac `mac-v0.5.0` gibi); bütün sürümler: [Releases](https://github.com/aktundoruk/AloneVpn/releases).
 
 ## Önce: bir OpenVPN sunucusu gerekir
 

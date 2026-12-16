@@ -76,7 +76,7 @@ The app (not the service) asks GitHub for the project's releases when it starts 
 A release is seen when: the repository is public, the tag is this system's prefix plus a version, it is not a draft or pre-release, and it carries this system's asset (`UpdateCheck.InstallerName`): `AloneVpn-Setup-<version>.exe` on Windows, `AloneVpn-Setup-<version>.pkg` on macOS. Anything else (other name, other host, no digest) is announced with a link to the release page only; the app never downloads it. To cut a release — publishing is the user's call:
 
 - Windows: bump `<Version>` in both project files, `scripts/build-setup.ps1`, then `gh release create v<version> artifacts\setup\AloneVpn-Setup-<version>.exe`.
-- macOS: bump `MacVersion`, `scripts/build-macos-pkg.sh`, then `gh release create mac-v<version> artifacts/setup/AloneVpn-Setup-<version>.pkg --latest=false` (GitHub's "latest" stays the Windows release, which Windows 0.2.0 asks for).
+- macOS: bump `MacVersion`, `scripts/build-macos-pkg.sh`, then `gh release create mac-v<version> artifacts/setup/AloneVpn-Setup-<version>.pkg artifacts/setup/openvpn-*.tar.gz artifacts/setup/openssl-*.tar.gz --latest=false` (GitHub's "latest" stays the Windows release, which Windows 0.2.0 asks for). The two source archives are not optional: the package carries a GPL program, and its source must be offered from the same place.
 - README's download table links each file directly (`releases/download/<tag>/<file>`): change that row with every release of that system, or it keeps pointing at the old one.
 
 On macOS "Güncelle" (`InstallMacPackageAsync`) runs `/usr/sbin/installer -pkg <file> -target /` through `osascript ... with administrator privileges` (the system's password dialog, no Installer windows); the package's own scripts close the app, replace the service and open the new app. Not yet tried with a real release.
@@ -84,6 +84,10 @@ On macOS "Güncelle" (`InstallMacPackageAsync`) runs `/usr/sbin/installer -pkg <
 Release descriptions are what users read in the app, so write them for users, in Turkish, as short Markdown (headings and bullets; the app shows plain lines). **Whatever must be done on the VPN server goes under a heading starting with "Sunucu" (`## Sunucu tarafı`)**: the app shows that part in its own warning box. No such heading means "nothing to do on the server". All versions newer than the running one are shown, so each release describes only its own changes. Version 0.2.0 asks `/releases/latest` and shows a banner instead of the page; do not break what it relies on (tag, asset name, digest).
 
 `ALONEVPN_APP_DEMO=update` shows all of this without touching the network (`ALONEVPN_APP_TAB=3` opens the page). The icon is drawn by `scripts/make-icon.ps1`.
+
+## Third-party licences
+
+`THIRD-PARTY-NOTICES.md` lists what the installers carry and under which licence; `licenses/` holds the texts, copied from the packages and upstream repositories. Both installers ship the folder (macOS: `AloneVpn.app/Contents/Resources/Licenses`; Windows: `{app}\licenses`, from `installer/AloneVpn.iss` — added on the Mac, not yet built into a Windows setup). When a package, the .NET runtime, OpenVPN or OpenSSL is added or changes version, update the table and the texts. The Mac package carries OpenVPN (GPL 2.0) and OpenSSL (Apache 2.0); their unmodified source archives go on every Mac release (above). The Windows setup carries none of OpenVPN, the packet filter driver, ProxiFyre or the VC++ runtime: it downloads them from their publishers. The packet filter driver is free only for non-commercial use: AloneVpn is free and not sold (the user, 2026-12-16); selling it would need a commercial licence or another redirector. The project itself has no licence of its own yet (the user's decision).
 
 ## Things that were learned the hard way
 

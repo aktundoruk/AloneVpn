@@ -60,6 +60,9 @@ cp "$OPENVPN_DIR/openvpn" "$APP/Contents/MacOS/"
 # A script is not code a bundle can sign in MacOS (its signature would live in
 # extended attributes, which a package does not carry); as a resource it is sealed.
 install -m 755 "$OPENVPN_DIR/dns-updown" "$APP/Contents/Resources/dns-updown"
+# The licences of everything the bundle carries (THIRD-PARTY-NOTICES.md lists them).
+mkdir -p "$APP/Contents/Resources/Licenses"
+cp licenses/* THIRD-PARTY-NOTICES.md "$APP/Contents/Resources/Licenses/"
 
 # The icon: the Windows .ico (scripts/make-icon.ps1) at its largest size.
 ICONSET="$WORK/AloneVpn.iconset"
@@ -145,5 +148,14 @@ productbuild --distribution "$WORK/distribution.xml" --package-path "$WORK" \
 # Nothing else may hold a copy of the bundle (see BundleIsRelocatable above).
 rm -rf "$PKGROOT" "$PUBLISH"
 
+# GPL 2.0 section 3: the source of the openvpn inside goes out from the same
+# place as the package. Attach these to the mac-v<version> release with it.
+pinned() { sed -n "s/^$1=\([^ ]*\).*/\1/p" scripts/build-openvpn-macos.sh; }
+SOURCES=("openvpn-$(pinned OPENVPN_VERSION).tar.gz" "openssl-$(pinned OPENSSL_VERSION).tar.gz")
+for archive in "${SOURCES[@]}"; do
+    cp "$ROOT/artifacts/openvpn-downloads/$archive" "$OUT/"
+done
+
 echo "== done: $TARGET ($(du -h "$TARGET" | cut -f1))"
 shasum -a 256 "$TARGET"
+echo "   attach to the release as well: ${SOURCES[*]}"
