@@ -9,20 +9,18 @@ using AloneVpn.Socks;
 namespace AloneVpn.Mac;
 
 /// <summary>
-/// macOS has neither network namespaces (Linux) nor a ready-made per-program
-/// redirector (Windows). This uses what the system itself offers:
+/// macOS. OpenVPN brings up a utun device without touching the routing table
+/// (<see cref="TunnelMode.SelectedApps"/>), and a SOCKS5 proxy tied to that
+/// device serves programs that have a proxy setting. In
+/// <see cref="TunnelMode.AllTraffic"/> OpenVPN routes the whole machine and
+/// OpenVPN's own DNS script points the resolver at the tunnel.
 ///
-///  - OpenVPN brings up a utun device without touching the routing table.
-///  - A program is "in the tunnel" when it runs with a dedicated group; the
-///    packet filter routes that group's traffic to the utun device.
-///    Programs are therefore started from here, like on Linux.
-///  - A SOCKS5 proxy bound to the tunnel device is offered as well, for
-///    programs that have a proxy setting.
-///
-/// NOT YET RUN ON A MAC. Whether pf really applies "group" and "route-to" to
-/// locally generated traffic is the open question; see CLAUDE.md.
+/// Programs cannot be put into the tunnel one by one here (yet). The first
+/// design routed a dedicated group's traffic with pf: on macOS 27 pf routed it
+/// but did not translate its address, and the rule that would have forced the
+/// translation panicked the kernel. Do not bring pf back; see CLAUDE.md.
 /// </summary>
-internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort, string runDirectory) : ITunnelPlatform
+internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort) : ITunnelPlatform
 {
     private const int IpProtoIp = 0;
     private const int IpBoundIf = 25;
@@ -30,18 +28,16 @@ internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort, string run
     private readonly Lock _gate = new();
     private SocksServer? _socks;
     private string? _device;
-    private string? _pfToken;
-    private bool _pfActive;
-    private MacLauncher? _launcher;
+    private bool _fullTunnel;
     private string? _address;
     private int _deviceIndex;
     private System.Net.NetworkInformation.NetworkInterface? _counterDevice;
 
     public int SocksPort => socksPort;
-    public bool RedirectorInstalled => true; // pf is part of the system
-    public bool RedirectorActive => _pfActive;
-    public bool LaunchesApps => true;
-    public bool SupportsFullTunnel => false;
+    public bool RedirectorInstalled => true; // nothing to install; see the class description
+    public bool RedirectorActive => false;
+    public bool LaunchesApps => false;
+    public bool SupportsFullTunnel => true;
 
     public void CheckReady()
     {
@@ -63,8 +59,27 @@ internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort, string run
     }
 
     public List<string> OpenVpnArguments(
-        string openvpnPath, string configPath, int managementPort, string secretPath, TunnelMode mode) =>
-        OpenVpnArgs.ForMacService(configPath, managementPort, secretPath);
+        string openvpnPath, string configPath, int managementPort, string secretPath, TunnelMode mode)
+    {
+        FullTunnel? fullTunnel = null;
+        string? dnsUpdown = null;
+        if (mode == TunnelMode.AllTraffic)
+        {
+            // utun always speaks IPv6, so it can always be refused there.
+            fullTunnel = new FullTunnel(TunnelInfo.BuiltInDns, BlockIpv6: true);
+            // The script goes with the openvpn we carry; root runs it, so it must be the copy beside it.
+            dnsUpdown = Path.Combine(Path.GetDirectoryName(openvpnPath) ?? "/", DnsUpdownScript);
+            if (!File.Exists(dnsUpdown))
+                throw new UserError($"Tüm trafik kipi için gereken DNS betiği bulunamadı: {dnsUpdown}");
+        }
+
+        lock (_gate)
+            _fullTunnel = fullTunnel is not null;
+        return OpenVpnArgs.ForMacService(configPath, managementPort, secretPath, fullTunnel, dnsUpdown);
+    }
+
+    /// <summary>OpenVPN's distro/dns-scripts/macos-dns-updown.sh, as scripts/build-openvpn-macos.sh names it.</summary>
+    public const string DnsUpdownScript = "dns-updown";
 
     public void TunnelUp(string address)
     {
@@ -82,30 +97,18 @@ internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort, string run
                 log.Add($"Tünele özel rota eklenemedi: {(route.Stderr + route.Stdout).Trim()}");
 
             StartSocks(address, tunnel.Index);
-
-            try
-            {
-                var groupId = MacNetwork.EnsureTunnelGroup();
-                _launcher = new MacLauncher(groupId);
-                _pfToken = MacNetwork.ApplyPf(
-                    MacPf.Rules(tunnel.Name, address, groupId), Path.Combine(runDirectory, "pf.rules"));
-                _pfActive = true;
-            }
-            catch (UserError e)
-            {
-                // The proxy still works without it, so say so and carry on.
-                _pfActive = false;
-                log.Add($"Uygulama yönlendirme kurulamadı; yalnızca SOCKS5 proxy kullanılabilir: {e.Message}");
-            }
         }
 
-        log.Add($"Tünel hazır ({address}, {tunnel.Name}); SOCKS5 proxy 127.0.0.1:{socksPort}");
+        bool fullTunnel;
+        lock (_gate)
+            fullTunnel = _fullTunnel;
+        log.Add(fullTunnel
+            ? $"Tünel hazır ({address}, {tunnel.Name}); bu Mac'in bütün trafiği VPN'den geçiyor"
+            : $"Tünel hazır ({address}, {tunnel.Name}); SOCKS5 proxy 127.0.0.1:{socksPort}");
     }
 
     public void TunnelDown()
     {
-        // The rules stay: they point at a device that is gone, so tunnelled
-        // programs lose their connection instead of using the normal one.
         lock (_gate)
         {
             _socks?.Dispose();
@@ -119,10 +122,7 @@ internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort, string run
         {
             _socks?.Dispose();
             _socks = null;
-            if (_pfActive)
-                MacNetwork.RemovePf(_pfToken);
-            _pfActive = false;
-            _pfToken = null;
+            _fullTunnel = false;
             if (_device is not null)
                 MacNetwork.RemoveScopedDefaultRoute(_device);
             _device = null;
@@ -165,19 +165,9 @@ internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort, string run
         // The list is only a set of shortcuts here; nothing is applied to running programs.
     }
 
-    public void Launch(CallerIdentity? caller, LaunchRequest request)
-    {
-        if (caller is null)
-            throw new UserError("İsteği gönderen kullanıcı belirlenemedi.");
-        MacLauncher launcher;
-        lock (_gate)
-            launcher = _pfActive && _launcher is not null
-                ? _launcher
-                : throw new UserError("Uygulama yönlendirme etkin değil; ayrıntı için günlüğe bakın.");
-
-        launcher.Launch(caller, request);
-        log.Add($"Tünelde başlatıldı: {request.Command[0]} (kullanıcı {caller.UserId})");
-    }
+    public void Launch(CallerIdentity? caller, LaunchRequest request) =>
+        throw new UserError(
+            "Bu Mac'te programlar tek tek tünele alınamıyor. Bütün trafiği VPN'den geçirmek için \"Tüm trafik\" kipini açın.");
 
     /// <summary>The device may take a moment to show its address after OpenVPN reports "connected".</summary>
     private static (string Name, int Index)? FindTunnel(string address)

@@ -65,11 +65,6 @@ internal static class CommandRouter
                     return Service.ServiceCommand.Run(rest);
                 case "ctl":
                     return CtlCommand.Run(rest);
-                case "drop-exec":
-                    // Internal: started by the macOS service to run a program as a user.
-                    if (OperatingSystem.IsMacOS())
-                        return Mac.DropExec.Run();
-                    throw Unsupported();
                 case "hook-up":
                     if (OperatingSystem.IsLinux())
                         return NamespaceHook.Up(rest);

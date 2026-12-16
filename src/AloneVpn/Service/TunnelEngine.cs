@@ -227,8 +227,8 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
         {
             Directory.CreateDirectory(runDirectory);
             var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
-            File.WriteAllText(configPath, config.Text);
-            File.WriteAllText(secretPath, secret);
+            WritePrivate(configPath, config.Text);
+            WritePrivate(secretPath, secret);
             var port = FreeLoopbackPort();
 
             platform.BeforeStart();
@@ -407,6 +407,30 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
         if (string.IsNullOrWhiteSpace(line))
             return;
         log.Add("openvpn: " + OpenVpnTimestamp().Replace(line, ""));
+    }
+
+    /// <summary>
+    /// The profile may hold a private key and the other file the management
+    /// password: on Unix they are created readable by root alone (OpenVPN warns
+    /// about anything looser), not merely kept in a root-only directory.
+    /// </summary>
+    private static void WritePrivate(string path, string text)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            File.WriteAllText(path, text);
+            return;
+        }
+
+        File.Delete(path); // the mode below applies only to a file being created
+        using var stream = new FileStream(path, new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+        });
+        using var writer = new StreamWriter(stream);
+        writer.Write(text);
     }
 
     private static string? FindOpenVpn()

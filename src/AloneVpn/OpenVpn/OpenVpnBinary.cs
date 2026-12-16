@@ -14,9 +14,13 @@ internal static partial class OpenVpnBinary
         }
 
         var exe = OperatingSystem.IsWindows() ? "openvpn.exe" : "openvpn";
-        var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .ToList();
+        var dirs = new List<string>();
+        // On macOS AloneVpn carries its own openvpn (scripts/build-openvpn-macos.sh),
+        // next to the alonevpn program; that copy wins over anything installed.
+        if (OperatingSystem.IsMacOS() && Path.GetDirectoryName(Environment.ProcessPath) is { Length: > 0 } own)
+            dirs.Add(own);
+        dirs.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
         if (OperatingSystem.IsWindows())
             dirs.Add(@"C:\Program Files\OpenVPN\bin");
         else

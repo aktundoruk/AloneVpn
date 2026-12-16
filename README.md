@@ -64,7 +64,7 @@ Bağlanmak için sunucu tarafında AloneVpn'e özel bir ayar gerekmez: hangi pro
 |---|---|
 | Windows | Masaüstü uygulaması ve arka plan servisi gerçek sunucu ve Discord ile denendi, çalışıyor. |
 | Linux | Servis, masaüstü uygulaması ve komut satırı yazıldı. WSL'de sahte bir OpenVPN ve gerçek systemd ile uçtan uca test edildi; gerçek bir OpenVPN sunucusuna ve gerçek bir masaüstüne karşı henüz denenmedi. |
-| macOS | Kod yazıldı ama **hiç çalıştırılmadı**: Windows'ta, Mac olmadan yazıldı; yalnızca derlendiği ve metin üreten kısımlarının testleri biliniyor. Ayrıntı ve deneme sırası için [CLAUDE.md](CLAUDE.md). |
+| macOS | Servis, uygulama ve **"Tüm trafik"** kipi gerçek sunucuyla denendi, çalışıyor (Apple Silicon, macOS 27). Programları tek tek tünele almak Mac'te **henüz yok**. Hazır paket (`.app`, DMG) henüz yok, kaynaktan derlenir. |
 
 ## Masaüstü uygulaması (Linux)
 
@@ -83,21 +83,26 @@ Windows'tan farkı: Linux'ta bir program, tünelin içinde **başlatılırsa** V
 
 Program seni çağıran kullanıcı olarak, masaüstü oturumunun ortam değişkenleriyle çalışır; servis ortamı root yetkili hiçbir sürece vermez. Kayıtlı parolalar yalnızca root'un okuyabildiği `/var/lib/alonevpn` altında durur (Linux'ta sistem servisleri için DPAPI benzeri bir şifreli depo yok).
 
-## macOS (denenmedi)
+## macOS
 
-Gerekenler: Homebrew ile `openvpn` (`brew install openvpn`).
+Gerekenler: .NET 10 SDK ve Apple'ın komut satırı araçları (`xcode-select --install`). Homebrew gerekmez: AloneVpn kendi `openvpn`'ini taşır.
 
 ```sh
+scripts/build-openvpn-macos.sh    # OpenSSL + OpenVPN'i kaynaktan derler: artifacts/openvpn-macos-arm64
 dotnet publish src/AloneVpn -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -o artifacts/app-osx-arm64
 dotnet publish src/AloneVpn.App -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -o artifacts/app-osx-arm64
+cp artifacts/openvpn-macos-arm64/{openvpn,dns-updown} artifacts/app-osx-arm64/
 
-sudo ./alonevpn service install   # launchd servisi
+sudo ./alonevpn service install   # launchd servisi; programı, openvpn'i ve DNS betiğini /usr/local/lib/alonevpn'e kopyalar
 ./AloneVpnApp
 ```
 
-Tasarım: macOS'ta ne Linux'taki ağ alanları ne de Windows'taki gibi hazır bir yönlendirici var. Program, Linux'taki gibi uygulamadan "Tünelde başlat" ile açılır; servis onu özel bir grupla (`alonevpn-tunnel`) çalıştırır ve macOS'un kendi güvenlik duvarı `pf`, o grubun trafiğini tünele yönlendirir. Proxy ayarı olan programlar için `127.0.0.1:1080`'de SOCKS5 proxy de açılır.
+Mac'te iki kip var:
 
-`pf`'in bu yönlendirmeyi yerel programlar için gerçekten uygulayıp uygulamadığı bilinmiyor; uygulamıyorsa geriye proxy modu ya da ücretli Apple geliştirici hesabı gerektiren Network Extension kalır.
+- **Tüm trafik**: Mac'in bütün internet trafiği VPN'den geçer. DNS sorguları da tünelden gider (bağlantı süresince 1.1.1.1 ve 1.0.0.1; bağlantı kesilince eski ayar geri gelir), IPv6 kapatılır ki tünelin dışına sızmasın.
+- **Yalnızca proxy**: Mac normal bağlantısını kullanır; VPN'i yalnızca proxy ayarı olan programlar kullanır (`socks5://127.0.0.1:1080`).
+
+Programları tek tek tünele almak (Windows'taki gibi yalnızca Discord) Mac'te henüz yok. macOS'un güvenlik duvarıyla (`pf`) yapılan ilk deneme çalışmadı; bunun sağlam yolu Apple'ın Network Extension'ı, o da ücretli bir Apple geliştirici hesabı gerektiriyor.
 
 ## Linux'ta kullanım (komut satırı, servissiz)
 
@@ -267,7 +272,7 @@ Proxy ayarı olan programlar (tarayıcı, Telegram vb.) ProxiFyre olmadan da do�
 - Windows Packet Filter kişisel kullanım için ücretsizdir; ticari dağıtım ayrı lisans ister.
 - WinDivert bilinçli olarak kullanılmadı: Windows Defender paketi `Misleading:Win32/Malgent!AMTB` olarak silip engelliyor.
 - "Tüm trafik" kipinde **kesinti koruması (kill switch) yoktur**: VPN bağlantısı koparsa OpenVPN yeniden bağlanana kadar trafik normal hattan gider. Kip değiştirirken bağlantının yeniden kurulduğu birkaç saniye için de aynısı geçerlidir.
-- "Tüm trafik" kipi şimdilik yalnızca Windows'tadır; Linux ve macOS'ta anahtar görünmez.
+- "Tüm trafik" kipi Windows ve macOS'tadır; Linux'ta anahtar görünmez.
 
 ### Güvenlik güncellemeleri
 

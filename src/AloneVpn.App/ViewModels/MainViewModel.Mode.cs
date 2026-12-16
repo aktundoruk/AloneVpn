@@ -12,10 +12,23 @@ namespace AloneVpn.App.ViewModels;
 /// </summary>
 public partial class MainViewModel
 {
-    /// <summary>False where the service cannot carry the whole machine (Linux, macOS, an older service).</summary>
+    /// <summary>False where the service cannot carry the whole machine (Linux, an older service).</summary>
     public bool CanChooseMode => Status?.FullTunnelAvailable == true;
 
     public bool IsAllTraffic => Status?.Mode == TunnelMode.AllTraffic;
+
+    /// <summary>
+    /// macOS cannot put programs into the tunnel one by one (see CLAUDE.md), so
+    /// there the other half of the switch means "only the proxy", and the list
+    /// of programs is not shown at all.
+    /// </summary>
+    public bool PerAppTunnelling => !OperatingSystem.IsMacOS();
+
+    public string SelectedModeLabel => PerAppTunnelling ? "Seçili uygulamalar" : "Yalnızca proxy";
+
+    public string SelectedModeTip => PerAppTunnelling
+        ? "Yalnızca listedeki programlar VPN'i kullanır; diğer her şey normal bağlantınızdan gider."
+        : "Bilgisayarınız normal bağlantısını kullanır; VPN'i yalnızca proxy ayarı olan programlar kullanır (socks5://127.0.0.1:1080).";
     public bool IsSelectedApps => !IsAllTraffic;
 
     /// <summary>Not while a connection is being made or ended: one change at a time.</summary>
@@ -45,7 +58,9 @@ public partial class MainViewModel
         Status = await _client.CallAsync<StatusDto>(Methods.SetMode, new ModeRequest(mode));
         var what = mode == TunnelMode.AllTraffic
             ? "Artık bu bilgisayarın bütün internet trafiği VPN'den geçer."
-            : "Artık yalnızca listedeki uygulamalar VPN'den geçer.";
+            : PerAppTunnelling
+                ? "Artık yalnızca listedeki uygulamalar VPN'den geçer."
+                : "Artık VPN'i yalnızca proxy ayarı olan programlar kullanır.";
         Notice = before.Phase == TunnelPhase.Disconnected
             ? what
             : what + " Bağlantı yeni ayarla yeniden kuruluyor.";

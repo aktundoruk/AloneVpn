@@ -58,7 +58,7 @@ internal sealed class ServiceRuntime : IDisposable
         {
             // Stored passwords rely on the root-only data directory, as on Linux.
             var store = new ServiceStore(data, new FilePermissionProtector());
-            var platform = new Mac.MacTunnelPlatform(log, new WindowsConfig().SocksPort, runDirectory);
+            var platform = new Mac.MacTunnelPlatform(log, new WindowsConfig().SocksPort);
             var engine = new TunnelEngine(store, log, platform, runDirectory);
             var server = new UnixControlServer(new ControlDispatcher(engine, store, log), log, Protocol.SocketPath);
             server.Start();
@@ -196,14 +196,23 @@ internal static class ServiceCommand
 
             Sys.Capture(["launchctl", "bootout", $"system/{Label}"]); // an existing install
             Directory.CreateDirectory(InstallDirectory);
-            if (Path.GetFullPath(source) != InstalledProgram)
-                File.Copy(source, InstalledProgram, overwrite: true);
-            File.SetUnixFileMode(InstalledProgram,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-                | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
-                | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-
-            Mac.MacNetwork.EnsureTunnelGroup();
+            // The openvpn AloneVpn carries and its DNS script sit beside this program; they go
+            // along, so that root runs only files root owns (not ones in a user-writable folder).
+            var here = Path.GetDirectoryName(source) ?? ".";
+            var files = new[] { "openvpn", Mac.MacTunnelPlatform.DnsUpdownScript }
+                .Select(name => (Path.Combine(here, name), Path.Combine(InstallDirectory, name)))
+                .Prepend((source, InstalledProgram));
+            foreach (var (from, to) in files)
+            {
+                if (!File.Exists(from))
+                    continue;
+                if (Path.GetFullPath(from) != to)
+                    File.Copy(from, to, overwrite: true);
+                File.SetUnixFileMode(to,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                    | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+                    | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+            }
 
             File.WriteAllText(PlistPath, Plist);
             // launchd refuses a daemon description that others could have written.

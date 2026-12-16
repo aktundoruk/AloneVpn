@@ -26,6 +26,24 @@ public class SocksTests : IDisposable
 
     // ---- helpers -------------------------------------------------------
 
+    /// <summary>
+    /// A local IPv4 address other than 127.0.0.1. Linux and Windows answer on all
+    /// of 127.0.0.0/8; macOS has only 127.0.0.1 on its loopback device, so there
+    /// the address of a network interface that is up is used instead.
+    /// </summary>
+    private static IPAddress SecondLocalAddress()
+    {
+        if (!OperatingSystem.IsMacOS())
+            return IPAddress.Parse("127.0.0.2");
+
+        return System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Select(a => a.Address)
+            .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
+            ?? throw new InvalidOperationException("this test needs an IPv4 address besides 127.0.0.1");
+    }
+
     private SocksServer StartSocks(IPEndPoint? dns = null, IPAddress? outbound = null)
     {
         var server = new SocksServer(new SocksOptions(
@@ -170,8 +188,8 @@ public class SocksTests : IDisposable
     [Fact]
     public async Task Outgoing_connection_leaves_from_the_configured_address()
     {
-        // 127.0.0.2 stands in for the tunnel address: the destination must see that source.
-        var tunnel = IPAddress.Parse("127.0.0.2");
+        // A second local address stands in for the tunnel address: the destination must see that source.
+        var tunnel = SecondLocalAddress();
         var (echo, firstClient) = StartTcpEcho();
         var (client, stream) = await GreetAsync(StartSocks(outbound: tunnel));
         using var owned = client;

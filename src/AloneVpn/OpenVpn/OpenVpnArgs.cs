@@ -166,20 +166,65 @@ internal static class OpenVpnArgs
     /// <summary>
     /// Arguments used by the background service on macOS: a utun device that
     /// OpenVPN addresses itself, and nothing pushed by the server that would
-    /// change routing or DNS. No hook is needed.
+    /// change routing or DNS.
     /// </summary>
-    public static List<string> ForMacService(string configPath, int managementPort, string managementPasswordFile) =>
-    [
-        "--config", configPath,
-        "--dev", "utun",
-        "--dev-type", "tun",
-        "--route-nopull",
-        "--management", "127.0.0.1", managementPort.ToString(), managementPasswordFile,
-        "--management-hold",
-        "--management-query-passwords",
-        "--auth-retry", "none",
-        "--verb", "3",
-    ];
+    /// <param name="fullTunnel">
+    /// Null: only programs tied to the device (the SOCKS5 proxy) use it, and
+    /// nothing runs. Otherwise the whole machine does; see <see cref="FullTunnel"/>.
+    /// </param>
+    /// <param name="dnsUpdown">
+    /// OpenVPN's own macOS DNS script (scripts/build-openvpn-macos.sh puts it
+    /// beside openvpn). It points the system's resolver at the tunnel's name
+    /// servers and puts the previous ones back when OpenVPN exits. Required
+    /// with <paramref name="fullTunnel"/>: without it, every name lookup would
+    /// leave through the normal connection.
+    /// </param>
+    public static List<string> ForMacService(
+        string configPath, int managementPort, string managementPasswordFile,
+        FullTunnel? fullTunnel = null, string? dnsUpdown = null)
+    {
+        var args = new List<string>
+        {
+            "--config", configPath,
+            "--dev", "utun",
+            "--dev-type", "tun",
+            // In both modes the server decides nothing about this machine's routing or DNS.
+            "--route-nopull",
+        };
+
+        if (fullTunnel is null)
+        {
+            args.AddRange(["--dns-updown", "disable"]);
+        }
+        else
+        {
+            if (string.IsNullOrEmpty(dnsUpdown))
+                throw new UserError("Tüm trafik kipi için gereken DNS betiği bulunamadı.");
+
+            args.AddRange(["--redirect-gateway", "def1"]);
+            if (fullTunnel.BlockIpv6)
+            {
+                // As on Windows: IPv6 is routed into the device and refused there, so
+                // programs fall back to IPv4, which is tunnelled. The address is private
+                // and replaced if the server assigns one; nothing is sent from it.
+                args.Add("ipv6");
+                args.AddRange(["--ifconfig-ipv6", "fd15:53b6:dead::2/64", "fd15:53b6:dead::1", "--block-ipv6"]);
+            }
+
+            args.AddRange(["--dns", "server", "0", "address", .. fullTunnel.Dns]);
+            args.AddRange(["--script-security", "2", "--dns-updown", dnsUpdown]);
+        }
+
+        args.AddRange(
+        [
+            "--management", "127.0.0.1", managementPort.ToString(), managementPasswordFile,
+            "--management-hold",
+            "--management-query-passwords",
+            "--auth-retry", "none",
+            "--verb", "3",
+        ]);
+        return args;
+    }
 
     private static void AddAuthFile(List<string> args, string? authFile)
     {

@@ -6,90 +6,11 @@ using AloneVpn.Service;
 namespace AloneVpn.Tests;
 
 /// <summary>
-/// The macOS backend cannot be run here; these pin down the parts that are
-/// plain text or data, so that what is tried on a Mac is at least what was meant.
+/// The parts of the macOS backend that are plain text or data; the rest needs
+/// root and a real server (see CLAUDE.md).
 /// </summary>
 public class MacTests
 {
-    [Fact]
-    public void Pf_rules_translate_then_route_the_group_and_refuse_its_ipv6()
-    {
-        var rules = MacPf.Rules("utun5", "10.8.0.2", 701);
-
-        Assert.Equal(
-            "nat on utun5 inet from any to any -> 10.8.0.2\n" +
-            "pass out quick route-to utun5 inet proto { tcp, udp } from any to any group 701 keep state\n" +
-            "block return out quick inet6 proto { tcp, udp } from any to any group 701\n",
-            rules);
-    }
-
-    [Theory]
-    [InlineData("utun5; pass all", "10.8.0.2")] // would add a rule of its own
-    [InlineData("", "10.8.0.2")]
-    [InlineData("utun5", "10.8.0.2 } pass")]
-    [InlineData("utun5", "fd00::2")]             // the tunnel is IPv4 only
-    public void Pf_rules_are_not_built_from_unexpected_values(string device, string address) =>
-        Assert.Throws<UserError>(() => MacPf.Rules(device, address, 701));
-
-    [Fact]
-    public void Pf_enable_token_is_read_from_pfctl_output()
-    {
-        Assert.Equal("17592186044419", MacPf.EnableToken("pf enabled\nToken : 17592186044419\n"));
-        Assert.Null(MacPf.EnableToken("pfctl: pf already enabled\n"));
-    }
-
-    [Fact]
-    public void Group_id_is_read_from_dscl_output()
-    {
-        Assert.Equal(701u, MacPf.GroupId("PrimaryGroupID: 701\n"));
-        Assert.Null(MacPf.GroupId("<dscl_cmd> DS Error: -14136 (eDSRecordNotFound)\n"));
-    }
-
-    [Fact]
-    public void Program_is_started_in_the_users_session_through_our_own_helper() =>
-        Assert.Equal(
-            ["asuser", "501", "/usr/local/lib/alonevpn/alonevpn", "drop-exec"],
-            MacLauncher.Command(501, ["/usr/local/lib/alonevpn/alonevpn"]));
-
-    [Fact]
-    public void Helper_is_told_to_run_as_the_caller_with_the_tunnel_group_first()
-    {
-        var request = new LaunchRequest(
-            ["/Applications/Discord.app/Contents/MacOS/Discord"],
-            new Dictionary<string, string> { ["HOME"] = "/Users/u", ["BAD=NAME"] = "x" },
-            "/Users/u");
-
-        var payload = MacLauncher.BuildPayload(new CallerIdentity(501, 20), 701, request, [20, 12, 61, 701]);
-
-        Assert.Equal(501u, payload.UserId);
-        Assert.Equal(701u, payload.GroupId);
-        Assert.Equal([701u, 20u, 12u, 61u], payload.Groups);
-        Assert.Equal("/Users/u", payload.WorkingDirectory);
-        Assert.Equal(["/Applications/Discord.app/Contents/MacOS/Discord"], payload.Command);
-        Assert.Equal(new Dictionary<string, string> { ["HOME"] = "/Users/u" }, payload.Environment);
-    }
-
-    [Fact]
-    public void Tunnel_group_survives_when_the_user_has_more_groups_than_the_system_allows()
-    {
-        var many = Enumerable.Range(1000, 40).Select(g => (uint)g);
-
-        var payload = MacLauncher.BuildPayload(
-            new CallerIdentity(501, 20), 701, new LaunchRequest(["/bin/true"]), many);
-
-        Assert.Equal(16, payload.Groups.Length);
-        Assert.Equal(701u, payload.Groups[0]);
-    }
-
-    [Fact]
-    public void Nothing_is_launched_as_root_or_without_a_program()
-    {
-        Assert.Throws<UserError>(() => MacLauncher.BuildPayload(
-            new CallerIdentity(0, 0), 701, new LaunchRequest(["/bin/sh"]), []));
-        Assert.Throws<UserError>(() => MacLauncher.BuildPayload(
-            new CallerIdentity(501, 20), 701, new LaunchRequest([]), []));
-    }
-
     [Fact]
     public void Peer_identity_is_read_from_the_macos_credential_structure()
     {
@@ -106,16 +27,41 @@ public class MacTests
     }
 
     [Fact]
-    public void Mac_tunnel_leaves_routing_and_dns_alone_and_needs_no_hook()
+    public void Mac_tunnel_leaves_routing_and_dns_alone_and_runs_nothing()
     {
         var args = OpenVpnArgs.ForMacService("/var/db/alonevpn/run/active.ovpn", 7505, "/var/db/alonevpn/run/management.pw");
 
         Assert.Equal(["--config", "/var/db/alonevpn/run/active.ovpn"], args.Take(2));
         Assert.Equal("utun", args[args.IndexOf("--dev") + 1]);
         Assert.Contains("--route-nopull", args);
+        Assert.Equal("disable", args[args.IndexOf("--dns-updown") + 1]);
+        Assert.DoesNotContain("--redirect-gateway", args);
         Assert.DoesNotContain("--up", args);
         Assert.DoesNotContain("--script-security", args);
     }
+
+    [Fact]
+    public void Mac_full_tunnel_routes_everything_refuses_ipv6_and_sets_dns_through_openvpns_script()
+    {
+        var args = OpenVpnArgs.ForMacService(
+            "/var/db/alonevpn/run/active.ovpn", 7505, "/var/db/alonevpn/run/management.pw",
+            new FullTunnel(["1.1.1.1", "1.0.0.1"], BlockIpv6: true), "/usr/local/lib/alonevpn/dns-updown");
+
+        Assert.Contains("--route-nopull", args); // still: the server decides nothing
+        Assert.Equal(["def1", "ipv6"], args.Skip(args.IndexOf("--redirect-gateway") + 1).Take(2));
+        Assert.Contains("--block-ipv6", args);
+        Assert.Contains("--ifconfig-ipv6", args);
+        Assert.Equal(["server", "0", "address", "1.1.1.1", "1.0.0.1"], args.Skip(args.IndexOf("--dns") + 1).Take(5));
+        Assert.Equal("/usr/local/lib/alonevpn/dns-updown", args[args.IndexOf("--dns-updown") + 1]);
+        Assert.Equal("2", args[args.IndexOf("--script-security") + 1]);
+        Assert.DoesNotContain("--dhcp-option", args);
+    }
+
+    [Fact]
+    public void Mac_full_tunnel_is_refused_without_the_dns_script() =>
+        // Everything through the tunnel but name lookups outside it would be a leak, not a mode.
+        Assert.Throws<UserError>(() => OpenVpnArgs.ForMacService(
+            "c", 7505, "p", new FullTunnel(["1.1.1.1"], BlockIpv6: true), dnsUpdown: null));
 
     [Fact]
     public void App_bundle_executable_is_found_by_declared_name_then_bundle_name_then_only_file()
