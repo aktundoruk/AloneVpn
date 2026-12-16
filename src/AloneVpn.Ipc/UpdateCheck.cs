@@ -35,7 +35,8 @@ public sealed class UpdateException(string message) : Exception(message);
 ///
 /// The source is the project's releases on GitHub. A release counts when it is
 /// neither a draft nor a pre-release and its tag is a version number ("v0.3.0").
-/// Its setup program must be named AloneVpn-Setup-&lt;version&gt;.exe, be served
+/// Its setup program must be named AloneVpn-Setup-&lt;version&gt;.exe (Windows) or
+/// .pkg (macOS), be served
 /// from this project's own release downloads, and carry the SHA-256 GitHub
 /// records for every uploaded file; the download is checked against it before
 /// it is handed to anyone. The request names only the program and its version.
@@ -50,6 +51,12 @@ public static class UpdateCheck
     private const string ReleasesPage = "https://github.com/" + Repository + "/releases";
     private const string DownloadPrefix = ReleasesPage + "/download/";
     private const long MaxInstallerSize = 400L * 1024 * 1024;
+
+    /// <summary>What this system installs from: Inno Setup's program on Windows, an installer package on macOS.</summary>
+    public static string InstallerExtension => OperatingSystem.IsMacOS() ? ".pkg" : ".exe";
+
+    /// <summary>The release asset this system installs, e.g. AloneVpn-Setup-0.6.0.pkg.</summary>
+    public static string InstallerName(string version) => $"AloneVpn-Setup-{version}{InstallerExtension}";
 
     /// <summary>
     /// The newest published version when it is newer than <paramref name="currentVersion"/>,
@@ -132,7 +139,7 @@ public static class UpdateCheck
         if (!page.StartsWith(ReleasesPage + "/", StringComparison.Ordinal))
             page = ReleasesPage;
 
-        var expectedName = $"AloneVpn-Setup-{version}.exe";
+        var expectedName = InstallerName(version.ToString());
         if (release.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
         {
             foreach (var asset in assets.EnumerateArray())
@@ -211,7 +218,7 @@ public static class UpdateCheck
             throw new UpdateException("Bu sürümün kurulum dosyası yok.");
 
         Directory.CreateDirectory(directory);
-        var target = Path.Combine(directory, $"AloneVpn-Setup-{version}.exe");
+        var target = Path.Combine(directory, InstallerName(version.ToString()));
         var partial = target + ".part";
 
         // Left over from an earlier attempt that was not followed through.

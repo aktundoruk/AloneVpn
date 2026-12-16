@@ -1,0 +1,20 @@
+#!/bin/sh
+# Runs as root after AloneVpn.app is in /Applications. Installs (or updates)
+# the background service from the copy inside the app, then opens the app for
+# whoever is logged in, as the Windows setup does with /RELAUNCH.
+set -e
+
+app="$2/Applications/AloneVpn.app"
+[ -d "$app" ] || app="/Applications/AloneVpn.app"
+
+# Copies alonevpn, openvpn and dns-updown to /usr/local/lib/alonevpn (root's),
+# writes the launchd daemon and starts it. Stored servers and passwords
+# (/var/db/alonevpn) are kept.
+"$app/Contents/MacOS/alonevpn" service install
+
+user=$(/usr/bin/stat -f %Su /dev/console 2>/dev/null || true)
+if [ -n "$user" ] && [ "$user" != "root" ] && [ "$user" != "loginwindow" ]; then
+    uid=$(/usr/bin/id -u "$user")
+    /bin/launchctl asuser "$uid" /usr/bin/sudo -u "$user" /usr/bin/open -a "$app" || true
+fi
+exit 0

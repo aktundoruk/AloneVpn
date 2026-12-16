@@ -57,7 +57,8 @@ internal sealed class ServiceRuntime : IDisposable
         if (OperatingSystem.IsMacOS())
         {
             // Stored passwords rely on the root-only data directory, as on Linux.
-            var store = new ServiceStore(data, new FilePermissionProtector());
+            // Programs cannot be put into the tunnel one by one here, so a new install carries everything.
+            var store = new ServiceStore(data, new FilePermissionProtector(), TunnelMode.AllTraffic);
             var platform = new Mac.MacTunnelPlatform(log, new WindowsConfig().SocksPort);
             var engine = new TunnelEngine(store, log, platform, runDirectory);
             var server = new UnixControlServer(new ControlDispatcher(engine, store, log), log, Protocol.SocketPath);
@@ -198,10 +199,16 @@ internal static class ServiceCommand
             Directory.CreateDirectory(InstallDirectory);
             // The openvpn AloneVpn carries and its DNS script sit beside this program; they go
             // along, so that root runs only files root owns (not ones in a user-writable folder).
+            // In AloneVpn.app the script is a resource (Contents/Resources) beside Contents/MacOS.
             var here = Path.GetDirectoryName(source) ?? ".";
-            var files = new[] { "openvpn", Mac.MacTunnelPlatform.DnsUpdownScript }
-                .Select(name => (Path.Combine(here, name), Path.Combine(InstallDirectory, name)))
-                .Prepend((source, InstalledProgram));
+            var script = Mac.MacTunnelPlatform.DnsUpdownScript;
+            var files = new[]
+            {
+                (source, InstalledProgram),
+                (Path.Combine(here, "openvpn"), Path.Combine(InstallDirectory, "openvpn")),
+                (File.Exists(Path.Combine(here, script)) ? Path.Combine(here, script) : Path.Combine(here, "..", "Resources", script),
+                    Path.Combine(InstallDirectory, script)),
+            };
             foreach (var (from, to) in files)
             {
                 if (!File.Exists(from))
@@ -218,7 +225,17 @@ internal static class ServiceCommand
             // launchd refuses a daemon description that others could have written.
             File.SetUnixFileMode(PlistPath,
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
-            Sys.Check(["launchctl", "bootstrap", "system", PlistPath]);
+            // Right after bootout launchd may still be tearing the old job down and
+            // refuses the new one ("Input/output error"); it is ready a moment later.
+            for (var attempt = 1; ; attempt++)
+            {
+                var bootstrap = Sys.Capture(["launchctl", "bootstrap", "system", PlistPath]);
+                if (bootstrap.ExitCode == 0)
+                    break;
+                if (attempt == 10)
+                    throw new UserError($"launchctl bootstrap failed: {(bootstrap.Stderr + bootstrap.Stdout).Trim()}");
+                Thread.Sleep(500);
+            }
             Console.WriteLine($"alonevpn: service installed and running ({InstalledProgram})");
             return 0;
         }

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs as root before the package's files are copied. The app is closed the way
+# the Windows setup does it: its files are about to be replaced. The service is
+# replaced by postinstall (`alonevpn service install` stops the old one first).
+/usr/bin/pkill -x AloneVpnApp || true
+exit 0

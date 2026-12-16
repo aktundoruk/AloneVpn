@@ -27,21 +27,31 @@ internal sealed class ServiceStore
         public List<ProfileRecord> Profiles { get; set; } = [];
         public List<string> Apps { get; set; } = [];
 
-        /// <summary>Stored as a number; a file from before this existed reads as <see cref="TunnelMode.SelectedApps"/>.</summary>
-        public TunnelMode Mode { get; set; }
+        /// <summary>
+        /// Stored as a number. Absent until the user chooses (a file from before the
+        /// switch existed, or a new install): then the system's default applies.
+        /// </summary>
+        public TunnelMode? Mode { get; set; }
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     private readonly string _directory;
     private readonly ISecretProtector _protector;
+    private readonly TunnelMode _defaultMode;
     private readonly Lock _gate = new();
     private Document _document;
 
-    public ServiceStore(string directory, ISecretProtector protector)
+    /// <param name="defaultMode">
+    /// What the tunnel carries until the user chooses: the listed programs where
+    /// a program can be put into the tunnel alone (Windows), the whole machine
+    /// where it cannot (macOS).
+    /// </param>
+    public ServiceStore(string directory, ISecretProtector protector, TunnelMode defaultMode = TunnelMode.SelectedApps)
     {
         _directory = directory;
         _protector = protector;
+        _defaultMode = defaultMode;
         Directory.CreateDirectory(ProfilesDirectory);
         _document = Load();
     }
@@ -204,7 +214,7 @@ internal sealed class ServiceStore
     public TunnelMode Mode()
     {
         lock (_gate)
-            return _document.Mode == TunnelMode.AllTraffic ? TunnelMode.AllTraffic : TunnelMode.SelectedApps;
+            return (_document.Mode ?? _defaultMode) == TunnelMode.AllTraffic ? TunnelMode.AllTraffic : TunnelMode.SelectedApps;
     }
 
     public void SetMode(TunnelMode mode)

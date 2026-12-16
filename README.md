@@ -2,7 +2,7 @@
 
 Yalnızca seçtiğin uygulamaların trafiğini tünele sokan OpenVPN istemcisi. Sistemin geri kalanı normal internet bağlantısını kullanmaya devam eder. İstersen tek tuşla bilgisayarın bütün trafiğini VPN'den geçirebilir, aynı tuşla geri dönebilirsin (Windows).
 
-**[Windows için indir](https://github.com/aktundoruk/AloneVpn/releases/latest)** · [kurulumda ne olur](#windowsa-kurulum) · Linux ve macOS için hazır paket yok, kaynaktan derlenir.
+**[İndir (Windows, Mac)](https://github.com/aktundoruk/AloneVpn/releases/latest)** · kurulumda ne olur: [Windows](#windowsa-kurulum), [Mac](#maca-kurulum) · Linux için hazır paket yok, kaynaktan derlenir.
 
 ## Önce: bir OpenVPN sunucusu gerekir
 
@@ -64,7 +64,7 @@ Bağlanmak için sunucu tarafında AloneVpn'e özel bir ayar gerekmez: hangi pro
 |---|---|
 | Windows | Masaüstü uygulaması ve arka plan servisi gerçek sunucu ve Discord ile denendi, çalışıyor. |
 | Linux | Servis, masaüstü uygulaması ve komut satırı yazıldı. WSL'de sahte bir OpenVPN ve gerçek systemd ile uçtan uca test edildi; gerçek bir OpenVPN sunucusuna ve gerçek bir masaüstüne karşı henüz denenmedi. |
-| macOS | Servis, uygulama ve **"Tüm trafik"** kipi gerçek sunucuyla denendi, çalışıyor (Apple Silicon, macOS 27). Programları tek tek tünele almak Mac'te **henüz yok**. Hazır paket (`.app`, DMG) henüz yok, kaynaktan derlenir. |
+| macOS | Kurulum paketi, servis, uygulama ve **"Tüm trafik"** kipi gerçek sunucuyla denendi, çalışıyor (Apple Silicon, macOS 27). Programları tek tek tünele almak Mac'te **henüz yok**. Uygulama içi güncelleme yazıldı, gerçek bir sürümle henüz denenmedi. |
 
 ## Masaüstü uygulaması (Linux)
 
@@ -83,23 +83,34 @@ Windows'tan farkı: Linux'ta bir program, tünelin içinde **başlatılırsa** V
 
 Program seni çağıran kullanıcı olarak, masaüstü oturumunun ortam değişkenleriyle çalışır; servis ortamı root yetkili hiçbir sürece vermez. Kayıtlı parolalar yalnızca root'un okuyabildiği `/var/lib/alonevpn` altında durur (Linux'ta sistem servisleri için DPAPI benzeri bir şifreli depo yok).
 
-## macOS
+## Mac'e kurulum
 
-Gerekenler: .NET 10 SDK ve Apple'ın komut satırı araçları (`xcode-select --install`). Homebrew gerekmez: AloneVpn kendi `openvpn`'ini taşır.
+Kurulum dosyası [son sürümün sayfasında](https://github.com/aktundoruk/AloneVpn/releases/latest), "Assets" başlığının altındadır: `AloneVpn-Setup-<sürüm>.pkg` (Apple Silicon, macOS 12 ve sonrası). Çift tıklamak yeterli; kurulum bir kez yönetici parolası ister. Kurulum:
+
+- AloneVpn'i *Uygulamalar* klasörüne kurar.
+- Arka plan servisini kurar ve başlatır (launchd); bilgisayar açılınca da çalışır. Servis, kendi `openvpn`'i ve DNS betiği yalnızca root'un yazabildiği `/usr/local/lib/alonevpn` altına kopyalanır. Homebrew ya da başka bir şey gerekmez.
+- Bittiğinde uygulamayı açar. Yeniden çalıştırıldığında mevcut kurulumu günceller; sunucular ve kayıtlı parolalar (`/var/db/alonevpn`) korunur.
+
+Paket bir Apple geliştirici kimliğiyle imzalı olmadığı için macOS ilk açılışta engeller: **Sistem Ayarları → Gizlilik ve Güvenlik → "Yine de Aç"** ile bir kez izin verilir.
+
+Kaldırmak için (henüz bir kaldırma düğmesi yok):
 
 ```sh
-scripts/build-openvpn-macos.sh    # OpenSSL + OpenVPN'i kaynaktan derler: artifacts/openvpn-macos-arm64
-dotnet publish src/AloneVpn -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -o artifacts/app-osx-arm64
-dotnet publish src/AloneVpn.App -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -o artifacts/app-osx-arm64
-cp artifacts/openvpn-macos-arm64/{openvpn,dns-updown} artifacts/app-osx-arm64/
-
-sudo ./alonevpn service install   # launchd servisi; programı, openvpn'i ve DNS betiğini /usr/local/lib/alonevpn'e kopyalar
-./AloneVpnApp
+sudo /usr/local/lib/alonevpn/alonevpn service uninstall
+sudo rm -rf /Applications/AloneVpn.app /usr/local/lib/alonevpn   # sunucular ve parolalar için ayrıca: /var/db/alonevpn
 ```
+
+Paketi üretmek için (.NET 10 SDK ve Apple'ın komut satırı araçları, `xcode-select --install`, gerekir):
+
+```sh
+scripts/build-macos-pkg.sh        # artifacts/setup/AloneVpn-Setup-<sürüm>.pkg
+```
+
+Betik önce `scripts/build-openvpn-macos.sh` ile OpenSSL ve OpenVPN'i kaynaktan derler (sabitlenmiş SHA-256 özetleriyle doğrulanır), sonra uygulamayı `AloneVpn.app` olarak paketler.
 
 Mac'te iki kip var:
 
-- **Tüm trafik**: Mac'in bütün internet trafiği VPN'den geçer. DNS sorguları da tünelden gider (bağlantı süresince 1.1.1.1 ve 1.0.0.1; bağlantı kesilince eski ayar geri gelir), IPv6 kapatılır ki tünelin dışına sızmasın.
+- **Tüm trafik** (yeni kurulumda varsayılan): Mac'in bütün internet trafiği VPN'den geçer. DNS sorguları da tünelden gider (bağlantı süresince 1.1.1.1 ve 1.0.0.1; bağlantı kesilince eski ayar geri gelir), IPv6 kapatılır ki tünelin dışına sızmasın.
 - **Yalnızca proxy**: Mac normal bağlantısını kullanır; VPN'i yalnızca proxy ayarı olan programlar kullanır (`socks5://127.0.0.1:1080`).
 
 Programları tek tek tünele almak (Windows'taki gibi yalnızca Discord) Mac'te henüz yok. macOS'un güvenlik duvarıyla (`pf`) yapılan ilk deneme çalışmadı; bunun sağlam yolu Apple'ın Network Extension'ı, o da ücretli bir Apple geliştirici hesabı gerektiriyor.
@@ -185,9 +196,9 @@ Uygulama açılırken (ve açık kaldıkça günde bir kez) GitHub'daki sürüml
 - **Güncelle**: setup dosyasını indirir, GitHub'ın o dosya için kaydettiği SHA-256 özetiyle doğrular ve çalıştırır. Kurulum bir kez yönetici onayı ister, servisi yeniler ve uygulamayı yeniden açar; bu sırada VPN bağlantısı kısa süre kesilir.
 - **Bu sürümü atla**: o sürüm için işaret ve bildirim gösterilmez, sonraki sürümler yine bildirilir. Sürüm sayfada durmaya devam eder; aynı düğme ("Yeniden hatırlat") kararı geri alır.
 
-Denetim "Ayarlar" sayfasındaki "Yeni sürüm çıktığında haber ver" anahtarıyla tümüyle kapatılabilir; "Güncellemeleri denetle" düğmesi elle bakar. Denetim sırasında GitHub'a yalnızca programın adı ve sürümü gider. Linux ve macOS'ta kurulum dosyası olmadığı için düğme indirme sayfasını açar.
+Denetim "Ayarlar" sayfasındaki "Yeni sürüm çıktığında haber ver" anahtarıyla tümüyle kapatılabilir; "Güncellemeleri denetle" düğmesi elle bakar. Denetim sırasında GitHub'a yalnızca programın adı ve sürümü gider. Mac'te "Güncelle" sürümün `.pkg` dosyasını indirip aynı şekilde doğrular, macOS'un parola penceresini bir kez gösterir ve paketi pencere açmadan kurar. Linux'ta kurulum dosyası olmadığı için düğme indirme sayfasını açar.
 
-Sürüm yayınlarken: etiket `v<sürüm>` (ör. `v0.3.0`), taslak ya da ön sürüm değil, eki `AloneVpn-Setup-<sürüm>.exe`. Açıklama Markdown olarak yazılır; sunucuda yapılması gerekenler `## Sunucu tarafı` başlığı altına konur, uygulama o başlığın altını ayrı gösterir. Böyle bir başlık yoksa sürüm sunucuda değişiklik gerektirmiyor sayılır.
+Sürüm yayınlarken: etiket `v<sürüm>` (ör. `v0.3.0`), taslak ya da ön sürüm değil, ekleri `AloneVpn-Setup-<sürüm>.exe` (Windows) ve `AloneVpn-Setup-<sürüm>.pkg` (Mac). Bir sistemin dosyası eksikse o sistemdeki uygulama yeni sürümü yalnızca indirme sayfasına bağlantıyla bildirir. Açıklama Markdown olarak yazılır; sunucuda yapılması gerekenler `## Sunucu tarafı` başlığı altına konur, uygulama o başlığın altını ayrı gösterir. Böyle bir başlık yoksa sürüm sunucuda değişiklik gerektirmiyor sayılır.
 
 ## Masaüstü uygulaması (Windows)
 

@@ -107,6 +107,17 @@ public class TunnelModeTests : IDisposable
     }
 
     [Fact]
+    public void A_system_can_default_to_the_whole_machine_until_the_user_chooses()
+    {
+        var mac = Path.Combine(_directory, "mac");
+        var store = new ServiceStore(mac, new FakeProtector(), TunnelMode.AllTraffic);
+        Assert.Equal(TunnelMode.AllTraffic, store.Mode());
+
+        store.SetMode(TunnelMode.SelectedApps);
+        Assert.Equal(TunnelMode.SelectedApps, new ServiceStore(mac, new FakeProtector(), TunnelMode.AllTraffic).Mode());
+    }
+
+    [Fact]
     public void The_choice_survives_a_restart()
     {
         _store.SetApps(["Discord.exe"]);

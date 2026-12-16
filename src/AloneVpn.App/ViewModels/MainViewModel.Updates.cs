@@ -100,9 +100,10 @@ public partial class MainViewModel
     public string SkipButtonText => UpdateSkipped ? "Yeniden hatırlat" : "Bu sürümü atla";
     public string VersionText => AppVersion.Length > 0 ? $"Kurulu sürüm: AloneVpn {AppVersion}" : "AloneVpn";
 
-    /// <summary>Whether this computer can run the setup program a release carries (Windows, x64).</summary>
+    /// <summary>Whether this computer can run the setup program a release carries (Windows x64, Apple Silicon Macs).</summary>
     private static bool CanRunInstaller =>
-        OperatingSystem.IsWindows() && RuntimeInformation.OSArchitecture == Architecture.X64;
+        (OperatingSystem.IsWindows() && RuntimeInformation.OSArchitecture == Architecture.X64)
+        || (OperatingSystem.IsMacOS() && RuntimeInformation.OSArchitecture == Architecture.Arm64);
 
     /// <summary>Takes over the user's saved choices. Called before <see cref="Start"/>.</summary>
     internal void UseSettings(AppSettings settings)
@@ -266,6 +267,12 @@ public partial class MainViewModel
             var setup = await DownloadUpdate(update, progress);
 
             UpdateProgressText = "Kurulum başlatılıyor…";
+            if (OperatingSystem.IsMacOS())
+            {
+                await InstallMacPackageAsync(setup);
+                return;
+            }
+
             // The setup program asks for administrator approval itself, stops the
             // service, replaces both programs and opens the app again.
             using var process = Process.Start(new ProcessStartInfo(setup, "/SILENT /RELAUNCH=1")
@@ -291,6 +298,45 @@ public partial class MainViewModel
             IsUpdating = false;
         }
     }
+
+    /// <summary>
+    /// macOS: the system's own password dialog, then Apple's installer runs the
+    /// package without its windows (the counterpart of /SILENT). The package's
+    /// scripts close this app, replace the service and open the new app, so
+    /// this process normally ends before the wait below does.
+    /// </summary>
+    private async Task InstallMacPackageAsync(string package)
+    {
+        var shell = "/usr/sbin/installer -pkg " + ShellQuote(package) + " -target /";
+        var prompt = "AloneVpn güncellemesini kurmak için yönetici parolası gerekiyor.";
+        var psi = new ProcessStartInfo("/usr/bin/osascript")
+        {
+            UseShellExecute = false,
+            RedirectStandardError = true,
+        };
+        psi.ArgumentList.Add("-e");
+        psi.ArgumentList.Add(
+            $"do shell script \"{AppleScriptText(shell)}\" with prompt \"{AppleScriptText(prompt)}\" with administrator privileges");
+
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("osascript başlatılamadı");
+        var errors = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        if (process.ExitCode == 0)
+        {
+            Exit?.Invoke();
+            return;
+        }
+
+        Error = errors.Contains("-128", StringComparison.Ordinal) // the user pressed Cancel
+            ? "Yönetici onayı verilmedi; güncelleme kurulmadı."
+            : "Güncelleme kurulamadı: " + errors.Trim();
+    }
+
+    /// <summary>Single quotes for the shell.</summary>
+    internal static string ShellQuote(string text) => "'" + text.Replace("'", "'\\''") + "'";
+
+    /// <summary>Text inside an AppleScript string literal.</summary>
+    internal static string AppleScriptText(string text) => text.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
     /// <summary>Only this project's own release pages are ever opened.</summary>
     private void OpenInBrowser(string url)

@@ -44,6 +44,13 @@ public class UpdateCheckTests : IDisposable
     private static string Release(
         string tag, string assetName = "AloneVpn-Setup-0.3.0.exe", string? url = null, string? digest = null,
         long size = 1000, string flags = "\"draft\": false, \"prerelease\": false") =>
+        ReleaseJson(tag, Native(assetName), url is null ? null : Native(url), digest, size, flags);
+
+    /// <summary>The cases are written for Windows' .exe; on macOS the same holds for its .pkg.</summary>
+    private static string Native(string text) => text.Replace(".exe", UpdateCheck.InstallerExtension);
+
+    private static string ReleaseJson(
+        string tag, string assetName, string? url, string? digest, long size, string flags) =>
         $$"""
           {
             "tag_name": "{{tag}}",
@@ -75,6 +82,12 @@ public class UpdateCheckTests : IDisposable
         Assert.Equal(newer, UpdateCheck.IsNewer(candidate, current));
 
     [Fact]
+    public void Each_system_looks_for_its_own_kind_of_setup_program() =>
+        Assert.Equal(
+            OperatingSystem.IsMacOS() ? "AloneVpn-Setup-0.6.0.pkg" : "AloneVpn-Setup-0.6.0.exe",
+            UpdateCheck.InstallerName("0.6.0"));
+
+    [Fact]
     public void A_newer_release_with_its_setup_program_is_offered()
     {
         var update = UpdateCheck.Parse(Release("v0.3.0"), "0.2.0");
@@ -82,7 +95,7 @@ public class UpdateCheckTests : IDisposable
         Assert.NotNull(update);
         Assert.Equal("0.3.0", update.Version);
         Assert.True(update.HasInstaller);
-        Assert.Equal(Downloads + "v0.3.0/AloneVpn-Setup-0.3.0.exe", update.InstallerUrl);
+        Assert.Equal(Downloads + Native("v0.3.0/AloneVpn-Setup-0.3.0.exe"), update.InstallerUrl);
         Assert.Equal(GoodDigest, update.InstallerSha256);
         Assert.Equal(1000, update.InstallerSize);
         Assert.Equal($"https://github.com/{UpdateCheck.Repository}/releases/tag/v0.3.0", update.PageUrl);
@@ -179,7 +192,7 @@ public class UpdateCheckTests : IDisposable
 
     private static AvailableUpdate UpdateFor(byte[] content, string? sha256 = null, long? size = null) => new(
         "0.3.0", $"https://github.com/{UpdateCheck.Repository}/releases",
-        Downloads + "v0.3.0/AloneVpn-Setup-0.3.0.exe",
+        Downloads + "v0.3.0/" + UpdateCheck.InstallerName("0.3.0"),
         sha256 ?? Convert.ToHexStringLower(SHA256.HashData(content)), size ?? content.Length);
 
     [Fact]
@@ -192,7 +205,7 @@ public class UpdateCheckTests : IDisposable
             new FakeServer(HttpStatusCode.OK, content), UpdateFor(content), _directory,
             new SynchronousProgress(shares.Add), default);
 
-        Assert.Equal(Path.Combine(_directory, "AloneVpn-Setup-0.3.0.exe"), path);
+        Assert.Equal(Path.Combine(_directory, UpdateCheck.InstallerName("0.3.0")), path);
         Assert.Equal(content, File.ReadAllBytes(path));
         Assert.Equal(1, shares[^1]);
         Assert.Single(Directory.GetFiles(_directory));
@@ -284,8 +297,8 @@ public class UpdateCheckSeveralReleasesTests
             "html_url": "https://github.com/{{UpdateCheck.Repository}}/releases/tag/{{tag}}",
             "body": "{{body}}",
             "assets": [
-              { "name": "AloneVpn-Setup-{{tag.TrimStart('v')}}.exe", "size": 1000, "digest": "sha256:{{new string('b', 64)}}",
-                "browser_download_url": "https://github.com/{{UpdateCheck.Repository}}/releases/download/{{tag}}/AloneVpn-Setup-{{tag.TrimStart('v')}}.exe" }
+              { "name": "{{UpdateCheck.InstallerName(tag.TrimStart('v'))}}", "size": 1000, "digest": "sha256:{{new string('b', 64)}}",
+                "browser_download_url": "https://github.com/{{UpdateCheck.Repository}}/releases/download/{{tag}}/{{UpdateCheck.InstallerName(tag.TrimStart('v'))}}" }
             ]
           }
           """;
@@ -306,7 +319,7 @@ public class UpdateCheckSeveralReleasesTests
 
         Assert.NotNull(update);
         Assert.Equal("0.3.0", update.Version);
-        Assert.EndsWith("/v0.3.0/AloneVpn-Setup-0.3.0.exe", update.InstallerUrl);
+        Assert.EndsWith("/v0.3.0/" + UpdateCheck.InstallerName("0.3.0"), update.InstallerUrl);
         Assert.Equal(["0.3.0", "0.2.2", "0.2.1"], update.Releases!.Select(r => r.Version).ToArray());
         Assert.Equal("üçüncü", update.Releases![0].Changes.Single().Text);
 

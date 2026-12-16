@@ -40,6 +40,7 @@ Not there: a kill switch (traffic uses the normal connection while OpenVPN recon
 dotnet test tests/AloneVpn.Tests/AloneVpn.Tests.csproj
 scripts/publish-windows.ps1                       # artifacts/app-win-x64
 scripts/build-setup.ps1                           # artifacts/setup/AloneVpn-Setup-<version>.exe (needs Inno Setup 6)
+scripts/build-macos-pkg.sh                        # artifacts/setup/AloneVpn-Setup-<version>.pkg (on a Mac)
 # Linux, as root, against artifacts/app-linux-x64/alonevpn:
 tests/integration/run-service.sh <alonevpn>       # service, namespace, launching as a user
 tests/integration/run-install.sh <alonevpn>       # systemd install/uninstall (real paths)
@@ -70,7 +71,9 @@ The published programs are self-contained: they carry their own .NET runtime, wh
 
 The app (not the service) asks GitHub for the project's releases when it starts and once a day while open (`UpdateCheck` and `ReleaseNotes` in `AloneVpn.Ipc`, `MainViewModel.Updates.cs`). It only tells the user: a mark beside "Güncellemeler" in the menu and a one-line strip above the other pages. That page presents the newer version — the release's description, and separately what it needs done on the VPN server — and installs it if asked. The user can skip a version (no mark, no strip for it; it stays on the page) or turn the check off (`AppSettings`, `%APPDATA%\AloneVpn\settings.json`). On Windows "Güncelle" downloads the release's setup program, checks it against the SHA-256 GitHub records for the asset, and runs it with `/SILENT /RELAUNCH=1`; setup asks for elevation itself and reopens the app.
 
-A release is seen when: the repository is public, the tag is `v<version>`, it is not a draft or pre-release, and the asset is named `AloneVpn-Setup-<version>.exe`. Anything else (other name, other host, no digest) is announced with a link to the release page only; the app never downloads it. To cut a release: bump `<Version>` in both project files, `scripts/build-setup.ps1`, then `gh release create v<version> artifacts\setup\AloneVpn-Setup-<version>.exe` — publishing is the user's call.
+A release is seen when: the repository is public, the tag is `v<version>`, it is not a draft or pre-release, and it carries this system's asset (`UpdateCheck.InstallerName`): `AloneVpn-Setup-<version>.exe` on Windows, `AloneVpn-Setup-<version>.pkg` on macOS. Anything else (other name, other host, no digest, no asset for this system) is announced with a link to the release page only; the app never downloads it. To cut a release: bump `<Version>` in both project files, build `scripts/build-setup.ps1` on Windows and `scripts/build-macos-pkg.sh` on a Mac, then `gh release create v<version>` with both files (or add the second with `gh release upload`) — publishing is the user's call.
+
+On macOS "Güncelle" (`InstallMacPackageAsync`) runs `/usr/sbin/installer -pkg <file> -target /` through `osascript ... with administrator privileges` (the system's password dialog, no Installer windows); the package's own scripts close the app, replace the service and open the new app. Not yet tried with a real release.
 
 Release descriptions are what users read in the app, so write them for users, in Turkish, as short Markdown (headings and bullets; the app shows plain lines). **Whatever must be done on the VPN server goes under a heading starting with "Sunucu" (`## Sunucu tarafı`)**: the app shows that part in its own warning box. No such heading means "nothing to do on the server". All versions newer than the running one are shown, so each release describes only its own changes. Version 0.2.0 asks `/releases/latest` and shows a banner instead of the page; do not break what it relies on (tag, asset name, digest).
 
@@ -95,11 +98,21 @@ Anything requiring administrator rights (installing or updating the service, dri
 
 ## macOS
 
-Runs on a real Mac (Apple Silicon, macOS 27) against the user's server since 2026-12-16: the service (`sudo ./alonevpn service run`), the Unix socket and `LOCAL_PEERCRED`, the tunnel beside the normal connection, the SOCKS5 proxy (`IP_BOUND_IF` plus a default route scoped to the device), stored credentials, the app, and "Tüm trafik" (above). Not yet tried: `service install` (launchd), the app's own service installer (`osascript`), an `.app` bundle, signing, an Intel Mac.
+Runs on a real Mac (Apple Silicon, macOS 27) against the user's server since 2026-12-16: the installer package, the launchd daemon, the Unix socket and `LOCAL_PEERCRED`, the tunnel beside the normal connection, the SOCKS5 proxy (`IP_BOUND_IF` plus a default route scoped to the device), stored credentials, the app, and "Tüm trafik" (above), which is the default on macOS (`ServiceStore`'s `defaultMode`: a new install carries everything until the user chooses). Not yet tried: the in-app update with a real release, the app's own "install the service" button (`osascript`), a download that carries the quarantine flag, an Intel Mac.
+
+### The installer (`scripts/build-macos-pkg.sh`, `installer/macos`)
+
+The counterpart of the Inno Setup program: `AloneVpn-Setup-<version>.pkg`, a product archive with one component that puts `AloneVpn.app` into `/Applications`. The bundle carries the app (`Contents/MacOS/AloneVpnApp`, the bundle's executable), the service `alonevpn` and `openvpn` beside it, and OpenVPN's DNS script as a resource (`Contents/Resources/dns-updown`: a script in `MacOS` would need a signature kept in extended attributes, which a package does not carry). `preinstall` closes the app; `postinstall` runs the bundle's `alonevpn service install`, which copies the service, openvpn and the script to root-owned `/usr/local/lib/alonevpn`, writes `/Library/LaunchDaemons/com.alonevpn.service.plist` and bootstraps it (retrying while launchd still tears the old job down), then opens the app as the console user. Data in `/var/db/alonevpn` stays.
+
+- The component is marked not relocatable, and the build folder's copy of the bundle is deleted: otherwise Installer installs an update into any other copy of the app it finds by bundle id.
+- Signing is ad-hoc (every program in `MacOS` first, then the bundle). Without a Developer ID a downloaded package is blocked once (System Settings → Privacy & Security → "Open Anyway"); a Developer ID Installer certificate and notarization would remove that.
+- Files created from this session's tools carry `com.apple.provenance`, so `pkgbuild` stores `._` files and prints "write: Permission denied"; Installer merges them back into attributes and the installed bundle verifies (`codesign --verify --deep --strict`).
+- The icon is the Windows `.ico` at 256 px, scaled up for the larger sizes; a proper 1024 px drawing is still to do.
+- No uninstaller: README gives the commands.
 
 AloneVpn carries its own openvpn on macOS: `scripts/build-openvpn-macos.sh` builds OpenSSL (static, LTS line) and OpenVPN from source with Apple's command line tools only, checked against pinned SHA-256 values, into `artifacts/openvpn-macos-arm64` (`openvpn` and `dns-updown`). The service looks for openvpn beside its own executable first (`OpenVpnBinary.Locate`); `service install` copies the program, openvpn and the script to the root-owned `/usr/local/lib/alonevpn`, since root runs all three. Compression is built as a stub only (no LZO/LZ4); no plugins. The user did not want Homebrew as a dependency: the product is to carry its own parts.
 
-Building on the Mac itself (`dotnet publish -r osx-arm64 ...`, as in README) gives ad-hoc signed binaries that start; binaries published on another system need `xattr -dr com.apple.quarantine` and `codesign -s - -f` first.
+Building on the Mac itself gives ad-hoc signed binaries that start; binaries published on another system need `xattr -dr com.apple.quarantine` and `codesign -s - -f` first. For a development run without the package: publish both projects for `osx-arm64` into one folder, copy `openvpn` and `dns-updown` beside them, `sudo ./alonevpn service run` (stop the installed daemon first: one service per socket).
 
 ### Programs one by one: not with pf
 
