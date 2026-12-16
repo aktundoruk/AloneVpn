@@ -25,15 +25,17 @@ Durum: 2026-12-16. Apple Developer hesabı hafta sonu alınacak; o zamana kadar 
 
 ## Yapı
 
-- `ios/AloneVpnKit` — Swift paketi: profil denetimi (`ProfileSanitizer`, masaüstündekinin karşılığı) ve sunucudan profil indirme (`AccessServerClient`). Xcode'suz derlenir ve test edilir: `swift test --package-path ios/AloneVpnKit`.
-- Faz 1'de eklenecek: Xcode projesi `ios/AloneVpn.xcodeproj`
-  - **Uygulama** (SwiftUI): sunucular, bağlan/kes, durum, ayarlar; Türkçe; masaüstüyle aynı renkler.
-  - **PacketTunnel uzantısı**: `NEPacketTunnelProvider`, Partout ile bağlanır; DNS'i kendisi verir (masaüstündeki gibi 1.1.1.1), IPv6'yı tünele alıp reddeder; sunucunun gönderdiği yönlendirme ve DNS'e uymaz.
-  - Uygulama ile uzantı ortak bir App Group klasörü ve Keychain grubu kullanır: profil App Group'ta, parola Keychain'de.
+- `ios/AloneVpnKit` — Swift paketi: profil denetimi (`ProfileSanitizer`, masaüstündekinin karşılığı) ve sunucudan profil indirme (`AccessServerClient`). Xcode'suz test edilir: `swift test --package-path ios/AloneVpnKit`.
+- `ios/TunnelRuntime` — OpenVPN motoru: Partout 0.178.0 ve o sürümün önceden derlenmiş çekirdeği (`PartoutNative.xcframework`, SHA-256'sı pakette sabit). `TunnelPolicy` bizim kurallarımızı uygular: her şey tünelden (IPv4 ve IPv6), DNS 1.1.1.1/1.0.0.1, sunucunun gönderdiği yönlendirme/DNS/proxy yok sayılır. `swift test --package-path ios/TunnelRuntime`.
+- `ios/AloneVpn.xcodeproj` — iki hedef:
+  - **AloneVpn** (SwiftUI, `com.alonevpn.ios`): sunucu ekleme (adres + kullanıcı adı + parola), bağlan/kes, sunucuyu kaldırma. Sunucu, parolasıyla birlikte Keychain'de. Simülatörde Partout'un sahte tüneli kullanılır.
+  - **PacketTunnel** (`com.alonevpn.ios.tunnel`): `NEPacketTunnelProvider`, Partout'un çalışma zamanını başlatır; günlüğü App Group'a yazar.
+  - Profil şimdilik iOS'un sakladığı VPN yapılandırmasının içinde uzantıya gider; ortak Keychain grubuna taşımak ekip kimliği gerektiriyor (Faz 2).
+- Yayımlarken `THIRD-PARTY-NOTICES.md` iOS satırlarıyla (Partout GPL-3.0, OpenSSL, Zig/C çekirdeğin bağımlılıkları) genişletilmeli ve kaynakları sürümün yanında sunulmalı.
 
 ## Fazlar
 
-- **Faz 0 — hesapsız (şimdi):** kütüphane seçimi, ortak Swift kodu ve testleri, bu plan.
+- **Faz 0 — hesapsız (yapıldı, 2026-12-16):** kütüphane seçimi, ortak Swift kodu ve testleri, Xcode projesi, Partout bağlandı; simülatör ve cihaz için imzasız derleniyor.
 - **Faz 1 — hesap ve Xcode gelince:** Xcode kurulur (App Store'dan, kullanıcı). Xcode projesi (uygulama + uzantı, Network Extension yeteneği, App Group, Keychain grubu). Partout bağlanır. Kullanıcının iPhone'unda, elle konmuş bir profille ilk bağlantı: çıkış adresi VPN'in adresi mi, DNS tünelden mi, IPv6 kapalı mı, kesince her şey geri geliyor mu. Network Extension simülatörde çalışmaz; deneme gerçek cihazda olur.
 - **Faz 2 — kullanıcı akışı:** adres + kullanıcı adı + parola ile sunucu ekleme, parolanın Keychain'de saklanması, bağlan/kes, durum ve trafik, `includeAllNetworks`, hata mesajları Türkçe.
 - **Faz 3 — dağıtım:** kendi `ios-v<sürüm>` etiketleri (Mac'teki `mac-v` gibi). Yol kararı kullanıcının:

@@ -14,7 +14,7 @@ The people who use this are VPN consumers, not network administrators. Ask for w
 - `src/AloneVpn.App` — the desktop app (`AloneVpnApp`). It holds no VPN logic; it polls the service once a second.
   - `Views/` — `MainWindow` is the frame (menu at the left, message strips, the "add a program" panel); each page is a view of its own (`HomePage`, `ServersPage`, `SettingsPage`, `UpdatesPage`, `LogPage`), all on the one `MainViewModel`.
   - `Styles/` and `App.axaml` — the look. Colours are the `Av*` brushes in `App.axaml`, defined once for the light and once for the dark theme; views name those and never a colour of their own. Buttons, the on/off switch and the menu rows have templates of our own (`ControlThemes.axaml`); text boxes, lists and progress bars are still Fluent's. Icons are line shapes in `Icons.axaml` drawn by `Controls/Icon`: no icon package.
-- `ios/AloneVpnKit` — Swift package the iOS app will share with its packet tunnel extension: `ProfileSanitizer` and `AccessServerClient`, ports of the C# ones (keep the allowlists in step). The plan and its open decisions are in `docs/ios-plan.md`; no Xcode project yet.
+- `ios/` — the iPhone app ("Tüm trafik" only; per-app needs MDM there). `AloneVpnKit`: `ProfileSanitizer` and `AccessServerClient`, ports of the C# ones (keep the allowlists in step). `TunnelRuntime`: Partout (GPL-3.0) pinned with its prebuilt core's checksum, and `TunnelPolicy` (our routing/DNS rules). `AloneVpn.xcodeproj`: the SwiftUI app and the `PacketTunnel` extension. Plan, state and open decisions: `docs/ios-plan.md`. Nothing has run on a device yet; that needs the paid developer account.
 - `tests/AloneVpn.Tests` — unit tests. `tests/integration` — Linux end-to-end scripts using a stand-in OpenVPN.
 
 ## How programs get into the tunnel
@@ -43,6 +43,8 @@ scripts/publish-windows.ps1                       # artifacts/app-win-x64
 scripts/build-setup.ps1                           # artifacts/setup/AloneVpn-Setup-<version>.exe (needs Inno Setup 6)
 scripts/build-macos-pkg.sh                        # artifacts/setup/AloneVpn-Setup-<version>.pkg (on a Mac)
 swift test --package-path ios/AloneVpnKit         # iOS shared code (a Mac; command line tools are enough)
+swift test --package-path ios/TunnelRuntime       # iOS engine rules (a Mac with Xcode)
+xcodebuild -project ios/AloneVpn.xcodeproj -scheme AloneVpn -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build
 # Linux, as root, against artifacts/app-linux-x64/alonevpn:
 tests/integration/run-service.sh <alonevpn>       # service, namespace, launching as a user
 tests/integration/run-install.sh <alonevpn>       # systemd install/uninstall (real paths)
