@@ -6,3 +6,7 @@ artifacts/
 *.user
 *.ovpn
 __pycache__/
+.build/
+.swiftpm/
+xcuserdata/
+DerivedData/
