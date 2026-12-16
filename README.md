@@ -2,6 +2,8 @@
 
 Yalnızca seçtiğin uygulamaların trafiğini tünele sokan OpenVPN istemcisi. Sistemin geri kalanı normal internet bağlantısını kullanmaya devam eder. İstersen tek tuşla bilgisayarın bütün trafiğini VPN'den geçirebilir, aynı tuşla geri dönebilirsin (Windows).
 
+**[Windows için indir](https://github.com/aktundoruk/AloneVpn/releases/latest)** · [kurulumda ne olur](#windowsa-kurulum) · Linux ve macOS için hazır paket yok, kaynaktan derlenir.
+
 ## Önce: bir OpenVPN sunucusu gerekir
 
 AloneVpn yalnızca bir **istemcidir** ve şu an yalnızca **OpenVPN** ile çalışır (WireGuard ve diğer protokoller desteklenmez). İçinde hazır bir sunucu ya da VPN hizmeti yoktur: bağlanacağın bir OpenVPN sunucusunu önce kendin kurmalı ya da güvendiğin birinin sunucusunda hesabın olmalı. Elinde zaten bir sunucu adresi ile kullanıcı adı ve parola, ya da bir `.ovpn` dosyası varsa bu bölümü atlayabilirsin.
@@ -153,7 +155,7 @@ Namespace'te tünelden başka çıkış olmadığı için ayrı bir kill-switch 
 
 ## Windows'a kurulum
 
-`AloneVpn-Setup-<sürüm>.exe` dosyasını çalıştırmak yeterli. Kurulum:
+Kurulum dosyası [son sürümün sayfasında](https://github.com/aktundoruk/AloneVpn/releases/latest), "Assets" başlığının altındadır: `AloneVpn-Setup-<sürüm>.exe`. İndirip çalıştırmak yeterli. Kurulum:
 
 - AloneVpn'i `C:\Program Files\AloneVpn` altına kurar, servisi başlatır, Başlat menüsüne kısayol ekler.
 - Bilgisayarda eksik olan bileşenleri yayıncılarından indirip kurar: OpenVPN (yalnızca tünel motoru ve TAP sürücüsü), Windows Packet Filter sürücüsü, ProxiFyre ve gerekiyorsa Microsoft Visual C++ çalışma zamanı. Kurulu olanlara dokunmaz. İndirilen her dosya betikte sabitlenmiş SHA-256 özetiyle (Microsoft çalışma zamanı imzasıyla) doğrulanır.
