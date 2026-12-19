@@ -197,6 +197,12 @@ public class ManagementProtocolTests
     [Fact]
     public void Credentials_are_quoted_so_they_cannot_break_out_of_the_command() =>
         Assert.Equal("\"pa\\\"ss\\\\word\"", ManagementClient.Quote("pa\"ss\\word"));
+
+    [Fact]
+    public void The_interface_password_does_not_reach_the_log_when_OpenVPN_prints_it() =>
+        Assert.Equal(
+            "MANAGEMENT: CMD '***'",
+            TunnelEngine.ForLog("2026-01-01 10:00:00 MANAGEMENT: CMD '0A1B2C3D'", "0A1B2C3D"));
 }
 
 public class ServiceStoreTests : IDisposable

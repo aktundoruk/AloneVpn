@@ -37,7 +37,7 @@ Not there: a kill switch (traffic uses the normal connection while OpenVPN recon
 ## Build and test
 
 ```sh
-dotnet test tests/AloneVpn.Tests/AloneVpn.Tests.csproj
+dotnet test tests/AloneVpn.Tests/AloneVpn.Tests.csproj   # ALONEVPN_TEST_OPENVPN=<openvpn program> adds the test against a real OpenVPN
 scripts/publish-windows.ps1                       # artifacts/app-win-x64
 scripts/build-setup.ps1                           # artifacts/setup/AloneVpn-Setup-<version>.exe (needs Inno Setup 6)
 scripts/build-macos-pkg.sh                        # artifacts/setup/AloneVpn-Setup-<version>.pkg (on a Mac)
@@ -93,6 +93,7 @@ Release descriptions are what users read in the app, so write them for users, in
 
 - OpenVPN starts its hook scripts with an almost empty environment. On Windows there is no `ProgramData`, so standard folders do not resolve: pass every path the hook needs as an argument. On Linux assume there may be no `PATH`.
 - OpenVPN on Windows rejects a hook path written with backslashes. Use forward slashes.
+- OpenVPN 2.7.9 on Windows, handed a management command while it is still writing its answer to the previous one, takes the previous one a second time and never sees the new one; it may also drop the line it was writing. The stock `openvpn.exe` does it to any client that sends two commands in two writes (13 of 15 tries by script; never when both are in one write or 200 ms apart), so it is not ours and not the packet filter's. A lost `state on` left the app at "Bağlanıyor…" with a working tunnel; a lost password made OpenVPN wait forever. `ManagementClient` therefore sends one command at a time and the next only after the last line OpenVPN writes for it, repeats a command that gets no answer, and gives up after 15 tries. For the interface password the last line is not its `SUCCESS:` but the `>HOLD:` that ends the greeting: sending at `SUCCESS:` cost that `>HOLD:` line about one start in fifteen, with nothing left to repeat. Do not write to that socket past the client. `ManagementClientTests` covers this, and with `ALONEVPN_TEST_OPENVPN` set to an `openvpn` program it also runs ten rounds against the real thing (no admin rights, no server). The interface password is masked in the log (`TunnelEngine.ForLog`), because OpenVPN prints a line it takes for a command.
 - The service runs OpenVPN with full privileges on a profile an unprivileged user supplied. Nothing may bypass `ProfileSanitizer`; it runs again every time a stored profile is opened.
 - A control server must survive any client behaviour (silent, vanishing, garbage). A request timeout is not a shutdown. `PipeControlServerTests` covers this.
 - WinDivert is deliberately not used: Windows Defender deletes its release archive.

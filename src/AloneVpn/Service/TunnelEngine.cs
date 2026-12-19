@@ -245,8 +245,8 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
 
             using var process = Sys.Start(psi);
             session.OpenVpn = process;
-            process.OutputDataReceived += (_, e) => LogOpenVpn(e.Data);
-            process.ErrorDataReceived += (_, e) => LogOpenVpn(e.Data);
+            process.OutputDataReceived += (_, e) => LogOpenVpn(e.Data, secret);
+            process.ErrorDataReceived += (_, e) => LogOpenVpn(e.Data, secret);
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
@@ -302,7 +302,7 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
     }
 
     /// <summary>OpenVPN needs a moment before its management port accepts connections.</summary>
-    private static async Task<ManagementClient> AttachAsync(Process process, int port, string secret)
+    private async Task<ManagementClient> AttachAsync(Process process, int port, string secret)
     {
         for (var attempt = 0; attempt < 50; attempt++)
         {
@@ -310,7 +310,7 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
                 throw new UserError("OpenVPN başlatılamadı; ayrıntı için günlüğe bakın.");
             try
             {
-                return await ManagementClient.ConnectAsync(port, secret, CancellationToken.None);
+                return await ManagementClient.ConnectAsync(port, secret, CancellationToken.None, log.Add);
             }
             catch (SocketException)
             {
@@ -402,12 +402,21 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
         log.Add("Tünel koptu; yeniden bağlanılıyor");
     }
 
-    private void LogOpenVpn(string? line)
+    private void LogOpenVpn(string? line, string secret)
     {
         if (string.IsNullOrWhiteSpace(line))
             return;
-        log.Add("openvpn: " + OpenVpnTimestamp().Replace(line, ""));
+        log.Add("openvpn: " + ForLog(line, secret));
     }
+
+    /// <summary>
+    /// A line of OpenVPN's output as the log may show it. OpenVPN prints every management
+    /// command it is given, and a line it takes for one although it was the interface
+    /// password (see <see cref="ManagementClient"/>) is printed whole; the log is readable
+    /// by every user of the machine, and that password opens the running OpenVPN.
+    /// </summary>
+    internal static string ForLog(string line, string secret) =>
+        OpenVpnTimestamp().Replace(line, "").Replace(secret, "***");
 
     /// <summary>
     /// The profile may hold a private key and the other file the management
