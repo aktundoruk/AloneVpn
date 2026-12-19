@@ -302,7 +302,7 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
     }
 
     /// <summary>OpenVPN needs a moment before its management port accepts connections.</summary>
-    private static async Task<ManagementClient> AttachAsync(Process process, int port, string secret)
+    private async Task<ManagementClient> AttachAsync(Process process, int port, string secret)
     {
         for (var attempt = 0; attempt < 50; attempt++)
         {
@@ -310,7 +310,7 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
                 throw new UserError("OpenVPN başlatılamadı; ayrıntı için günlüğe bakın.");
             try
             {
-                return await ManagementClient.ConnectAsync(port, secret, CancellationToken.None);
+                return await ManagementClient.ConnectAsync(port, secret, CancellationToken.None, log.Add);
             }
             catch (SocketException)
             {

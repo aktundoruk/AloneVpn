@@ -93,6 +93,7 @@ Release descriptions are what users read in the app, so write them for users, in
 
 - OpenVPN starts its hook scripts with an almost empty environment. On Windows there is no `ProgramData`, so standard folders do not resolve: pass every path the hook needs as an argument. On Linux assume there may be no `PATH`.
 - OpenVPN on Windows rejects a hook path written with backslashes. Use forward slashes.
+- Two commands sent to OpenVPN's management interface back to back: on Windows the second has arrived as a copy of the first (seen with OpenVPN 2.7.9; what duplicates it is unknown). A lost `state on` left the app at "Bağlanıyor…" with a working tunnel, a lost password made OpenVPN wait forever. `ManagementClient` therefore sends one command at a time, waits for its `SUCCESS:`, repeats it when none comes and reports an error after 15 tries; do not write to that socket past it. `ManagementClientTests` covers this.
 - The service runs OpenVPN with full privileges on a profile an unprivileged user supplied. Nothing may bypass `ProfileSanitizer`; it runs again every time a stored profile is opened.
 - A control server must survive any client behaviour (silent, vanishing, garbage). A request timeout is not a shutdown. `PipeControlServerTests` covers this.
 - WinDivert is deliberately not used: Windows Defender deletes its release archive.

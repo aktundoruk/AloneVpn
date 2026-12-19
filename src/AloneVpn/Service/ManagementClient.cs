@@ -31,30 +31,66 @@ internal abstract record ManagementEvent
 /// loopback). It replaces both the --up hook and the console: state changes
 /// arrive as notifications and credentials are supplied on request, so no
 /// password is ever written to a file or put on a command line.
+///
+/// Commands go out one at a time, each only after OpenVPN has answered the one
+/// before it, and again when no answer comes. This is not politeness: on
+/// Windows the second of two commands sent back to back has been seen to
+/// arrive as a copy of the first. With "state on" lost that way the tunnel was
+/// up and nobody here ever heard of it; with the password lost OpenVPN waited
+/// for it forever.
 /// </summary>
 internal sealed class ManagementClient : IDisposable
 {
+    private const string PasswordPrompt = "ENTER PASSWORD:";
+
+    /// <summary>How long OpenVPN has to answer a command before it is sent again. It answers at once unless it is busy.</summary>
+    private static readonly TimeSpan DefaultReplyTimeout = TimeSpan.FromSeconds(1);
+
+    /// <summary>How often a command is sent before giving up on this OpenVPN.</summary>
+    private const int MaxAttempts = 15;
+
+    /// <param name="Name">What the log may call it; never contains a secret.</param>
+    private sealed record Command(string Line, string Name);
+
     private readonly TcpClient _tcp;
     private readonly StreamReader _reader;
     private readonly Stream _stream;
-    private readonly Lock _writeGate = new();
+    private readonly Action<string>? _log;
+    private readonly TimeSpan _replyTimeout;
+    private readonly Timer _resend;
 
-    private ManagementClient(TcpClient tcp)
+    // Everything below is guarded by the lock: commands are added by the engine's
+    // threads, answered on the reading one and sent again on the timer's.
+    private readonly Lock _gate = new();
+    private readonly Queue<Command> _waiting = new();
+    private Command? _current;
+    private int _attempts;
+    private (string Line, string Reply)? _previous;
+    private bool _closed;
+    private bool _unresponsive;
+
+    private ManagementClient(TcpClient tcp, Action<string>? log, TimeSpan replyTimeout)
     {
         _tcp = tcp;
+        _log = log;
+        _replyTimeout = replyTimeout;
         _stream = tcp.GetStream();
         _reader = new StreamReader(_stream, Encoding.UTF8);
+        _resend = new Timer(_ => SendAgain());
     }
 
     /// <summary>Connects, authenticates with the interface password and switches on notifications.</summary>
-    public static async Task<ManagementClient> ConnectAsync(int port, string secret, CancellationToken cancellation)
+    /// <param name="log">Told when a command had to be sent again.</param>
+    public static async Task<ManagementClient> ConnectAsync(
+        int port, string secret, CancellationToken cancellation,
+        Action<string>? log = null, TimeSpan? replyTimeout = null)
     {
         var tcp = new TcpClient();
         try
         {
             await tcp.ConnectAsync(IPAddress.Loopback, port, cancellation);
-            var client = new ManagementClient(tcp);
-            client.Send(secret); // answers the "ENTER PASSWORD:" prompt
+            var client = new ManagementClient(tcp, log, replyTimeout ?? DefaultReplyTimeout);
+            client.Send(secret, "parola"); // answers the "ENTER PASSWORD:" prompt
             client.Send("state on");
             return client;
         }
@@ -65,34 +101,113 @@ internal sealed class ManagementClient : IDisposable
         }
     }
 
-    public void Send(string command)
-    {
-        var bytes = Encoding.UTF8.GetBytes(command + "\n");
-        lock (_writeGate)
-        {
-            try
-            {
-                _stream.Write(bytes);
-            }
-            catch (Exception e) when (e is IOException or ObjectDisposedException)
-            {
-                // OpenVPN is gone; the reader loop notices and ends the session.
-            }
-        }
-    }
-
     public void ReleaseHold() => Send("hold release");
 
     public void SendCredentials(string kind, string? username, string password)
     {
         if (username is not null)
-            Send($"username {Quote(kind)} {Quote(username)}");
-        Send($"password {Quote(kind)} {Quote(password)}");
+            Send($"username {Quote(kind)} {Quote(username)}", "username");
+        Send($"password {Quote(kind)} {Quote(password)}", "password");
     }
 
-    public void RequestExit() => Send("signal SIGTERM");
+    /// <summary>Asks OpenVPN to exit. Goes out at once: nothing still waiting matters any more.</summary>
+    public void RequestExit()
+    {
+        lock (_gate)
+        {
+            _waiting.Clear();
+            Start(new Command("signal SIGTERM", "signal SIGTERM"));
+        }
+    }
+
+    private void Send(string line, string? name = null)
+    {
+        var command = new Command(line, name ?? line);
+        lock (_gate)
+        {
+            if (_current is null)
+                Start(command);
+            else
+                _waiting.Enqueue(command);
+        }
+    }
+
+    private void Start(Command command)
+    {
+        _current = command;
+        _attempts = 0;
+        Write();
+    }
+
+    private void Write()
+    {
+        if (_closed || _current is null)
+            return;
+
+        _attempts++;
+        _resend.Change(_replyTimeout, Timeout.InfiniteTimeSpan);
+        try
+        {
+            _stream.Write(Encoding.UTF8.GetBytes(_current.Line + "\n"));
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException)
+        {
+            // OpenVPN is gone; the reader loop notices and ends the session.
+        }
+    }
+
+    /// <summary>The timer's: the current command has had no answer.</summary>
+    private void SendAgain()
+    {
+        string name;
+        lock (_gate)
+        {
+            // The answer may have come while the timer was already firing.
+            if (_closed || _current is null)
+                return;
+
+            if (_attempts >= MaxAttempts)
+            {
+                _unresponsive = true;
+                _tcp.Close(); // wakes the reader, which reports it
+                return;
+            }
+
+            name = _current.Name;
+            Write();
+        }
+
+        _log?.Invoke($"OpenVPN yanıt vermedi, komut yeniden gönderildi: {name}");
+    }
+
+    /// <summary>Takes an answer to a command and sends the next one.</summary>
+    private void Answered(string reply)
+    {
+        // An error means OpenVPN got something else than what was sent (none of our commands
+        // is refused otherwise), so the command is still unanswered and will be sent again.
+        if (!reply.StartsWith("SUCCESS:", StringComparison.Ordinal))
+            return;
+
+        lock (_gate)
+        {
+            if (_current is null)
+                return;
+
+            // The same answer as last time, to a different command: OpenVPN has seen the
+            // previous command twice, and this one not yet.
+            if (_previous is { } previous && previous.Reply == reply && previous.Line != _current.Line)
+                return;
+
+            _previous = (_current.Line, reply);
+            _current = null;
+            _resend.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            if (_waiting.TryDequeue(out var next))
+                Start(next);
+        }
+    }
 
     /// <summary>The next event; null when OpenVPN closed the connection.</summary>
+    /// <exception cref="UserError">OpenVPN is running but does not answer.</exception>
     public async Task<ManagementEvent?> ReadAsync(CancellationToken cancellation)
     {
         while (true)
@@ -102,25 +217,42 @@ internal sealed class ManagementClient : IDisposable
             {
                 line = await _reader.ReadLineAsync(cancellation);
             }
-            catch (IOException)
+            catch (Exception e) when (e is IOException or ObjectDisposedException)
             {
-                return null;
+                line = null;
             }
 
             if (line is null)
+            {
+                lock (_gate)
+                {
+                    if (_unresponsive)
+                        throw new UserError("OpenVPN komutlara yanıt vermiyor. Yeniden bağlanmayı deneyin.");
+                }
+
                 return null;
-            if (Parse(line) is { } parsed)
+            }
+
+            line = WithoutPrompt(line);
+            if (line.StartsWith("SUCCESS:", StringComparison.Ordinal) || line.StartsWith("ERROR:", StringComparison.Ordinal))
+                Answered(line);
+            else if (Parse(line) is { } parsed)
                 return parsed;
         }
+    }
+
+    /// <summary>The password prompt has no line ending, so it is glued to whatever follows.</summary>
+    private static string WithoutPrompt(string line)
+    {
+        while (line.StartsWith(PasswordPrompt, StringComparison.Ordinal))
+            line = line[PasswordPrompt.Length..];
+        return line;
     }
 
     /// <summary>Turns one line into an event; null for lines we have no use for (command replies, banners).</summary>
     internal static ManagementEvent? Parse(string line)
     {
-        // The password prompt has no line ending, so it is glued to whatever follows.
-        const string prompt = "ENTER PASSWORD:";
-        if (line.StartsWith(prompt, StringComparison.Ordinal))
-            line = line[prompt.Length..];
+        line = WithoutPrompt(line);
 
         if (line.StartsWith(">HOLD:", StringComparison.Ordinal))
             return new ManagementEvent.Hold();
@@ -177,6 +309,9 @@ internal sealed class ManagementClient : IDisposable
 
     public void Dispose()
     {
+        lock (_gate)
+            _closed = true;
+        _resend.Dispose();
         _reader.Dispose();
         _tcp.Dispose();
     }
