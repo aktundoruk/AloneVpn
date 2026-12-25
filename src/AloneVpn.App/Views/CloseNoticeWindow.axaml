@@ -13,7 +13,7 @@
         <TextBlock TextWrapping="Wrap"
                    Text="Pencereyi kapattığınızda AloneVpn kapanmaz; saatin yanındaki simgelerin arasına yerleşir. Simgeyi göremiyorsanız oradaki ^ okuna basın." />
         <TextBlock TextWrapping="Wrap"
-                   Text="Simgeye tıklayarak pencereyi yeniden açabilir, sağ tıklayarak bağlanabilir ya da “Çıkış” ile uygulamayı tamamen kapatabilirsiniz." />
+                   Text="Simgeye tıklayınca bağlantıyı açıp kapatabileceğiniz küçük bir pencere açılır; AloneVpn'i oradan yeniden açabilirsiniz. Sağ tıklayınca çıkan menüdeki “Çıkış” uygulamayı tamamen kapatır." />
         <TextBlock Classes="muted"
                    Text="Uygulamadan çıkmak VPN bağlantısını kesmez; kesmek için “Bağlantıyı kes” düğmesini kullanın. Bu bilgi yalnızca bir kez gösterilir." />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">

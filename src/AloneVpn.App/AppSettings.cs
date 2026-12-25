@@ -25,6 +25,12 @@ internal sealed class AppSettings
     /// <summary>The user has been told once what closing the window does.</summary>
     public bool CloseNoticeShown { get; set; }
 
+    /// <summary>Connect to <see cref="LastProfileId"/> when the app starts, without being asked.</summary>
+    public bool ConnectOnStart { get; set; }
+
+    /// <summary>The server "Bağlan" was last pressed for: the one offered first, and the one connected to on start.</summary>
+    public string? LastProfileId { get; set; }
+
     /// <summary>
     /// Programs the user switched off on the list without removing them. The
     /// service knows nothing of these: its list holds only what is in the tunnel.

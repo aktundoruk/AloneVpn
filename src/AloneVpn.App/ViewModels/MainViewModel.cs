@@ -41,18 +41,22 @@ public partial class MainViewModel : ViewModelBase
     public ObservableCollection<AvailableApp> RunningApps { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusTitle), nameof(StatusDetail), nameof(CanUseService))]
+    [NotifyPropertyChangedFor(
+        nameof(StatusTitle), nameof(StatusDetail), nameof(CanUseService),
+        nameof(TrayState), nameof(IsTunnelWanted), nameof(PanelDetail))]
     private bool _serviceAvailable = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(
         nameof(StatusTitle), nameof(StatusDetail), nameof(ConnectButtonText), nameof(IsConnected),
         nameof(IsTransitioning), nameof(ShowCredentials), nameof(CanChooseProfile),
-        nameof(RedirectorMissing), nameof(EngineMissing), nameof(ProxyHint))]
+        nameof(RedirectorMissing), nameof(EngineMissing), nameof(ProxyHint),
+        nameof(DnsThroughTunnel), nameof(CanChooseDns), nameof(TrayState), nameof(IsTunnelWanted),
+        nameof(PanelDetail))]
     private StatusDto? _status;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowCredentials), nameof(PasswordHint))]
+    [NotifyPropertyChangedFor(nameof(ShowCredentials), nameof(PasswordHint), nameof(PanelDetail))]
     private ProfileItem? _selectedProfile;
 
     [ObservableProperty] private string _username = "";
@@ -127,6 +131,10 @@ public partial class MainViewModel : ViewModelBase
                     : IsAllTraffic
                         ? "Bağlandığınızda bütün internet trafiği VPN'den geçer."
                         : "Bağlandığınızda yalnızca seçtiğiniz uygulamalar VPN'den geçer."),
+                // The tunnel was up and is not now; the service keeps trying until told otherwise.
+                TunnelPhase.Reconnecting => Status.RedirectorActive
+                    ? $"{Status.ProfileName} · bağlantı koptu; seçili uygulamalar VPN geri gelene kadar bağlantısız"
+                    : $"{Status.ProfileName} · bağlantı koptu, yeniden kuruluyor",
                 _ => Status.ProfileName ?? "",
             };
         }
@@ -168,6 +176,7 @@ public partial class MainViewModel : ViewModelBase
                 ShowApps(await _client.CallAsync<AppsDto>(Methods.GetApps));
                 _listsLoaded = true;
                 RaiseLayoutProperties();
+                await ConnectOnStartAsync();
             }
 
             var log = await _client.CallAsync<LogDto>(Methods.Log, new LogRequest(_logCursor));
@@ -265,6 +274,11 @@ public partial class MainViewModel : ViewModelBase
         }
 
         Status = await _client.CallAsync<StatusDto>(Methods.Connect, new ProfileIdRequest(selected.Id));
+        if (_settings.LastProfileId != selected.Id)
+        {
+            _settings.LastProfileId = selected.Id; // offered first next time, and used by "connect on start"
+            _settings.Save();
+        }
     });
 
     [RelayCommand]
@@ -502,7 +516,7 @@ public partial class MainViewModel : ViewModelBase
     private async Task LoadProfilesAsync(string? select)
     {
         var profiles = await _client.CallAsync<List<ProfileDto>>(Methods.ListProfiles);
-        select ??= SelectedProfile?.Id ?? Status?.ProfileId;
+        select ??= SelectedProfile?.Id ?? Status?.ProfileId ?? _settings.LastProfileId;
 
         Profiles.Clear();
         foreach (var profile in profiles)

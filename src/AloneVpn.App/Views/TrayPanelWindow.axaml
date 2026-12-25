@@ -1,0 +1,101 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AloneVpn.App.ViewModels"
+        xmlns:c="using:AloneVpn.App.Controls"
+        x:Class="AloneVpn.App.Views.TrayPanelWindow"
+        x:DataType="vm:MainViewModel"
+        Title="AloneVpn"
+        Width="352" SizeToContent="Height" CanResize="False"
+        WindowDecorations="None" ShowInTaskbar="False" Topmost="True"
+        Background="Transparent" TransparencyLevelHint="Transparent"
+        WindowStartupLocation="Manual">
+
+    <!-- The small panel at the icon beside the clock: the connection at a glance, and its switch.
+         The margin is room for the shadow; the window itself is see-through. -->
+    <Border Margin="12" CornerRadius="10" Padding="16,14,16,10"
+            Background="{DynamicResource AvWindow}"
+            BorderBrush="{DynamicResource AvLine}" BorderThickness="1"
+            BoxShadow="0 6 18 0 #33000000">
+        <StackPanel Spacing="12">
+
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Border Classes="statusRing" Classes.on="{Binding IsConnected}"
+                        Classes.busy="{Binding IsTransitioning}" VerticalAlignment="Top" Margin="0,1,12,0"
+                        Width="34" Height="34" CornerRadius="17">
+                    <Panel>
+                        <c:Icon Data="{StaticResource IconShield}" Size="16" Stroke="1.6"
+                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                IsVisible="{Binding !IsConnected}" />
+                        <c:Icon Data="{StaticResource IconShieldCheck}" Size="16" Stroke="1.6"
+                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                IsVisible="{Binding IsConnected}" />
+                    </Panel>
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Classes="heading" Text="{Binding StatusTitle}" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis"
+                               Text="{Binding PanelDetail}" />
+                </StackPanel>
+                <!-- Set from code: the switch shows what the service says, not what was clicked. -->
+                <ToggleButton x:Name="Power" Grid.Column="2" Theme="{StaticResource Switch}"
+                              VerticalAlignment="Top" Margin="10,6,0,0" Click="OnPowerClicked"
+                              ToolTip.Tip="VPN bağlantısını aç ya da kapat" />
+            </Grid>
+
+            <!-- Live figures, only while connected. -->
+            <StackPanel Spacing="7" IsVisible="{Binding ShowMetrics}">
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                    <Border Classes="tile" Padding="10,8">
+                        <StackPanel>
+                            <TextBlock Classes="metricLabel" Text="İndirme" />
+                            <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding DownSpeedText}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Classes="tile" Padding="10,8">
+                        <StackPanel>
+                            <TextBlock Classes="metricLabel" Text="Yükleme" />
+                            <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding UpSpeedText}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Classes="tile" Padding="10,8">
+                        <StackPanel>
+                            <TextBlock Classes="metricLabel" Text="Gecikme" />
+                            <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding LatencyText}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Ellipse Classes="quality" Classes.good="{Binding QualityGood}"
+                             Classes.fair="{Binding QualityFair}" Classes.poor="{Binding QualityPoor}"
+                             VerticalAlignment="Center" />
+                    <TextBlock Classes="faint" Text="{Binding QualityText}" />
+                    <TextBlock Classes="faint" Text="·" />
+                    <TextBlock Classes="faint" Text="{Binding DurationText}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- What the tunnel carries. -->
+            <Border Classes="segmented" IsVisible="{Binding CanChooseMode}" IsEnabled="{Binding CanSwitchMode}">
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="2">
+                    <Button Classes="seg" Classes.on="{Binding IsSelectedApps}" HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            Content="{Binding SelectedModeLabel}" Command="{Binding UseSelectedAppsCommand}"
+                            ToolTip.Tip="{Binding SelectedModeTip}" />
+                    <Button Grid.Column="1" Classes="seg" Classes.on="{Binding IsAllTraffic}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Content="Tüm trafik" Command="{Binding UseAllTrafficCommand}"
+                            ToolTip.Tip="Bu bilgisayarın bütün internet trafiği VPN'den geçer." />
+                </Grid>
+            </Border>
+
+            <Border Classes="divided" Padding="0,8,0,0">
+                <Button Classes="ghost" HorizontalAlignment="Left" Click="OnOpenClicked">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <c:Icon Data="{StaticResource IconExternal}" Size="14" />
+                        <TextBlock Text="AloneVpn'i aç" />
+                    </StackPanel>
+                </Button>
+            </Border>
+        </StackPanel>
+    </Border>
+</Window>

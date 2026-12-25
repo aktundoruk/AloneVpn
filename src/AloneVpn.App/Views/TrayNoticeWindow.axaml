@@ -1,0 +1,34 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:AloneVpn.App.Controls"
+        x:Class="AloneVpn.App.Views.TrayNoticeWindow"
+        Title="AloneVpn"
+        Width="352" SizeToContent="Height" CanResize="False"
+        WindowDecorations="None" ShowInTaskbar="False" Topmost="True" ShowActivated="False"
+        Background="Transparent" TransparencyLevelHint="Transparent"
+        WindowStartupLocation="Manual">
+
+    <!-- A few words beside the clock when the connection changes while the window is closed.
+         It takes no focus and leaves by itself; a click opens the main window. -->
+    <Border Margin="12" CornerRadius="10" Padding="14,12,16,12" Cursor="Hand"
+            Background="{DynamicResource AvWindow}"
+            BorderBrush="{DynamicResource AvLine}" BorderThickness="1"
+            BoxShadow="0 6 18 0 #33000000" PointerPressed="OnPressed">
+        <Grid ColumnDefinitions="Auto,*">
+            <Border x:Name="Mark" Classes="statusRing" VerticalAlignment="Top" Margin="0,1,12,0"
+                    Width="30" Height="30" CornerRadius="15">
+                <Panel>
+                    <c:Icon x:Name="ShieldIcon" Data="{StaticResource IconShield}" Size="14" Stroke="1.6"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <c:Icon x:Name="ShieldCheckIcon" Data="{StaticResource IconShieldCheck}" Size="14" Stroke="1.6"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False" />
+                </Panel>
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock x:Name="Heading" Classes="heading" TextWrapping="Wrap" />
+                <TextBlock x:Name="Body" Classes="muted" TextWrapping="Wrap" MaxLines="5"
+                           TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

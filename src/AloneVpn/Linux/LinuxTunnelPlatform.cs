@@ -22,6 +22,7 @@ internal sealed class LinuxTunnelPlatform(LogBuffer log, LinuxConfig settings) :
     public bool RedirectorActive => false;
     public bool LaunchesApps => true;
     public bool SupportsFullTunnel => false;
+    public bool SupportsTunnelDns => false;
 
     public void CheckReady()
     {
@@ -57,6 +58,9 @@ internal sealed class LinuxTunnelPlatform(LogBuffer log, LinuxConfig settings) :
     {
         // Nothing to undo: programs in the namespace simply have no route until the tunnel is back.
     }
+
+    /// <summary>The namespace is taken down and built again, exactly as for a new connection.</summary>
+    public void Interrupted() => AfterStop();
 
     public void AfterStop()
     {

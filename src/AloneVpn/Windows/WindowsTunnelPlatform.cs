@@ -33,6 +33,7 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
     public bool RedirectorActive => _redirecting;
     public bool LaunchesApps => false;
     public bool SupportsFullTunnel => true;
+    public bool SupportsTunnelDns => true;
 
     public void CheckReady()
     {
@@ -130,6 +131,19 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
         }
     }
 
+    public void Interrupted()
+    {
+        // As when the tunnel drops: no proxy, and the redirector stays. The listed programs
+        // have no connection until OpenVPN is back, instead of quietly using the normal one.
+        TunnelDown();
+        bool held;
+        lock (_gate)
+            held = _redirecting;
+        log.Add(held
+            ? "Listedeki uygulamalar VPN geri gelene kadar bağlantısız kalır"
+            : "VPN geri gelene kadar trafik normal bağlantıdan gider");
+    }
+
     public void AfterStop()
     {
         lock (_gate)
@@ -194,7 +208,7 @@ internal sealed class WindowsTunnelPlatform(ServiceStore store, LogBuffer log, W
                     return;
                 }
 
-                var dnsServer = settings.DnsThroughTunnel
+                var dnsServer = settings.DnsThroughTunnel || store.DnsThroughTunnel()
                     ? (settings.Dns.Count > 0 ? settings.Dns[0] : TunnelInfo.BuiltInDns[0])
                     : null;
                 ProxiFyreService.Apply(directory, ProxiFyreConfig.Build(apps, settings.SocksPort, dnsServer));

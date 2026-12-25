@@ -32,6 +32,9 @@ internal sealed class ServiceStore
         /// switch existed, or a new install): then the system's default applies.
         /// </summary>
         public TunnelMode? Mode { get; set; }
+
+        /// <summary>See <see cref="StatusDto.DnsThroughTunnel"/>.</summary>
+        public bool DnsThroughTunnel { get; set; }
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -225,6 +228,21 @@ internal sealed class ServiceStore
         lock (_gate)
         {
             _document.Mode = mode;
+            Save();
+        }
+    }
+
+    public bool DnsThroughTunnel()
+    {
+        lock (_gate)
+            return _document.DnsThroughTunnel;
+    }
+
+    public void SetDnsThroughTunnel(bool on)
+    {
+        lock (_gate)
+        {
+            _document.DnsThroughTunnel = on;
             Save();
         }
     }

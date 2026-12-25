@@ -21,6 +21,9 @@ internal interface ITunnelController
     /// </summary>
     void SetMode(TunnelMode mode);
 
+    /// <summary>See <see cref="StatusDto.DnsThroughTunnel"/>. Kept; applied at once if a tunnel is up.</summary>
+    void SetDnsThroughTunnel(bool on);
+
     /// <summary>The list of tunnelled programs changed; apply it if a tunnel is up.</summary>
     void AppsChanged();
 
@@ -28,13 +31,40 @@ internal interface ITunnelController
     void Launch(CallerIdentity? caller, LaunchRequest request);
 }
 
+/// <summary>How long the engine waits for things; the tests shorten these.</summary>
+/// <param name="ConnectLimit">How long a first attempt may take to bring the tunnel up.</param>
+/// <param name="RestartDelays">
+/// The pauses before OpenVPN is started again after it went away, one per failure in a
+/// row; the last one repeats.
+/// </param>
+/// <param name="SettledAfter">A tunnel that stayed up this long counts as working: the pauses start over.</param>
+internal sealed record EngineTimings(TimeSpan ConnectLimit, IReadOnlyList<TimeSpan> RestartDelays, TimeSpan SettledAfter)
+{
+    public static EngineTimings Default { get; } = new(
+        TimeSpan.FromSeconds(60),
+        [
+            TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10),
+            TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(30),
+        ],
+        TimeSpan.FromSeconds(60));
+}
+
 /// <summary>
 /// Runs one tunnel at a time. OpenVPN is driven through its management
 /// interface: it starts paused, reports state changes there and asks there
 /// for credentials. What is specific to the operating system lives in
 /// <see cref="ITunnelPlatform"/>.
+///
+/// A connection lasts until the user ends it. OpenVPN reconnects by itself
+/// when the line drops; when OpenVPN itself goes away after the tunnel had
+/// been up, it is started again here (<see cref="RunAsync"/>). Only a first
+/// attempt that fails, or a failure the user has to do something about (a
+/// rejected password), ends a connection without being asked.
 /// </summary>
-internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, ITunnelPlatform platform, string runDirectory)
+/// <param name="locateOpenVpn">Where OpenVPN is; the tests point this at a stand-in.</param>
+internal sealed partial class TunnelEngine(
+    ServiceStore store, LogBuffer log, ITunnelPlatform platform, string runDirectory,
+    EngineTimings? timings = null, Func<string?>? locateOpenVpn = null)
     : ITunnelController, IDisposable
 {
     private sealed class Session(ProfileDto profile, TunnelMode mode)
@@ -43,16 +73,36 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
 
         /// <summary>What this OpenVPN was started to carry; it cannot change while it runs.</summary>
         public TunnelMode Mode { get; } = mode;
-        public Process? OpenVpn;
-        public ManagementClient? Management;
+
+        /// <summary>The OpenVPN running now; another one after each restart.</summary>
+        public volatile Process? OpenVpn;
+        public volatile ManagementClient? Management;
         public Task Completion = Task.CompletedTask;
         public volatile bool StopRequested;
+
+        /// <summary>Cancelled together with <see cref="StopRequested"/>, to end the pause before a restart.</summary>
+        public readonly CancellationTokenSource Stopping = new();
+
+        /// <summary>Why the OpenVPN running now ended or is about to, when nobody asked it to.</summary>
         public string? Error;
+
+        /// <summary>That reason is one only the user can do something about: starting again would not help.</summary>
+        public bool NeedsUser;
+
+        /// <summary>The tunnel has been up at least once since "Bağlan".</summary>
+        public bool WasUp;
+
+        /// <summary>When the tunnel last came up, until the OpenVPN that brought it up is gone.</summary>
+        public DateTimeOffset? UpSince;
+
+        /// <summary>How often in a row OpenVPN went away without the tunnel settling in between.</summary>
+        public int Failures;
     }
 
     private static readonly string Version =
         typeof(TunnelEngine).Assembly.GetName().Version?.ToString(3) ?? "0";
 
+    private readonly EngineTimings _timings = timings ?? EngineTimings.Default;
     private readonly Lock _gate = new();
     private readonly TunnelMetrics _metrics = new(platform, () => DateTimeOffset.UtcNow);
     private TunnelPhase _phase = TunnelPhase.Disconnected;
@@ -79,7 +129,9 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
                 Version,
                 platform.LaunchesApps,
                 Mode: Mode(),
-                FullTunnelAvailable: platform.SupportsFullTunnel);
+                FullTunnelAvailable: platform.SupportsFullTunnel,
+                DnsThroughTunnel: platform.SupportsTunnelDns && store.DnsThroughTunnel(),
+                TunnelDnsAvailable: platform.SupportsTunnelDns);
         }
 
         // Measured outside the lock (it may wait on the system), and only while
@@ -129,6 +181,7 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
                 return;
             _phase = TunnelPhase.Disconnecting;
             session.StopRequested = true;
+            session.Stopping.Cancel();
         }
 
         // Ask politely first so OpenVPN removes its route and tells the server.
@@ -196,6 +249,24 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
         }
     }
 
+    public void SetDnsThroughTunnel(bool on)
+    {
+        if (!platform.SupportsTunnelDns)
+            throw new UserError("Bu ayar bu sistemde kullanılamıyor.");
+
+        lock (_gate)
+        {
+            if (store.DnsThroughTunnel() == on)
+                return;
+            store.SetDnsThroughTunnel(on);
+        }
+
+        log.Add(on
+            ? "Alan adı sorguları: seçili uygulamalar tüneldeyken VPN'den geçecek"
+            : "Alan adı sorguları: normal bağlantıdan gidecek");
+        AppsChanged(); // the redirector carries the lookups, and it reads the choice when it is set up
+    }
+
     public void AppsChanged()
     {
         if (IsTunnelUp())
@@ -217,12 +288,123 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
             return _phase is TunnelPhase.Connected or TunnelPhase.Reconnecting;
     }
 
+    /// <summary>
+    /// One connection, from "Bağlan" to its end: OpenVPN, and OpenVPN again each
+    /// time it goes away after the tunnel had been up. Between two of them the
+    /// platform is told the tunnel is only interrupted, so that where it can it
+    /// keeps the listed programs off the normal connection.
+    /// </summary>
     private async Task RunAsync(
+        Session session, string openvpn, SanitizedProfile config, string? username, string? password)
+    {
+        try
+        {
+            while (true)
+            {
+                session.Error = null;
+                var exitCode = await RunOpenVpnAsync(session, openvpn, config, username, password);
+                if (session.StopRequested)
+                    break;
+
+                session.Error ??= exitCode != 0
+                    ? "OpenVPN beklenmedik şekilde kapandı; ayrıntı için günlüğe bakın."
+                    : session.WasUp ? "OpenVPN kapandı." : null;
+                if (!session.WasUp || session.NeedsUser)
+                    break;
+
+                // A tunnel that had settled starts over with the short pause; one that
+                // keeps falling over right away is given more and more time.
+                if (session.UpSince is { } up && DateTimeOffset.UtcNow - up >= _timings.SettledAfter)
+                    session.Failures = 0;
+                session.UpSince = null;
+                var pauses = _timings.RestartDelays;
+                var pause = pauses[Math.Min(session.Failures, pauses.Count - 1)];
+                session.Failures++;
+
+                Interrupted(session, pause);
+                try
+                {
+                    await Task.Delay(pause, session.Stopping.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break; // the user disconnected while we waited
+                }
+            }
+        }
+        finally
+        {
+            try
+            {
+                platform.AfterStop();
+            }
+            catch (Exception e) when (e is UserError or IOException or UnauthorizedAccessException)
+            {
+                log.Add($"Temizlik sırasında hata: {e.Message}");
+            }
+
+            lock (_gate)
+            {
+                _lastError = session.StopRequested ? null : session.Error;
+                _session = null;
+                _tunnelAddress = null;
+                _since = null;
+                _phase = TunnelPhase.Disconnected;
+            }
+
+            log.Add(_lastError is null ? "Bağlantı kapatıldı" : $"Bağlantı kesildi: {_lastError}");
+        }
+    }
+
+    /// <summary>OpenVPN went away on its own: say so, and hold the programs until it is back.</summary>
+    private void Interrupted(Session session, TimeSpan pause)
+    {
+        try
+        {
+            platform.Interrupted();
+        }
+        catch (Exception e) when (e is UserError or IOException or UnauthorizedAccessException)
+        {
+            log.Add($"Temizlik sırasında hata: {e.Message}");
+        }
+
+        lock (_gate)
+        {
+            if (session.StopRequested)
+                return;
+            _tunnelAddress = null;
+            _since = null;
+            _phase = TunnelPhase.Reconnecting;
+            _lastError = session.Error;
+        }
+
+        log.Add($"Bağlantı koptu: {session.Error} {Math.Ceiling(pause.TotalSeconds):0} sn sonra yeniden bağlanılacak");
+    }
+
+    /// <summary>A first attempt has taken too long: end it with a reason instead of waiting for ever.</summary>
+    private void TimedOut(Session session, Process process)
+    {
+        lock (_gate)
+        {
+            if (session.WasUp || session.StopRequested)
+                return;
+            session.Error ??=
+                $"Sunucuya {_timings.ConnectLimit.TotalSeconds:0} saniye içinde bağlanılamadı. " +
+                "Sunucu adresini ve internet bağlantınızı denetleyin.";
+        }
+
+        log.Add("Bağlantı denemesi zaman aşımına uğradı");
+        Kill(process); // the tunnel never came up, so there is nothing for OpenVPN to undo
+    }
+
+    /// <summary>Runs one OpenVPN to its end and returns its exit code; why it ended is in the session.</summary>
+    private async Task<int> RunOpenVpnAsync(
         Session session, string openvpn, SanitizedProfile config, string? username, string? password)
     {
         var configPath = Path.Combine(runDirectory, "active.ovpn");
         var secretPath = Path.Combine(runDirectory, "management.pw");
         var exitCode = -1;
+        Process? process = null;
         try
         {
             Directory.CreateDirectory(runDirectory);
@@ -243,14 +425,21 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
             foreach (var arg in platform.OpenVpnArguments(openvpn, configPath, port, secretPath, session.Mode))
                 psi.ArgumentList.Add(arg);
 
-            using var process = Sys.Start(psi);
-            session.OpenVpn = process;
-            process.OutputDataReceived += (_, e) => LogOpenVpn(e.Data, secret);
-            process.ErrorDataReceived += (_, e) => LogOpenVpn(e.Data, secret);
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
+            var started = Sys.Start(psi);
+            process = started;
+            session.OpenVpn = started;
+            started.OutputDataReceived += (_, e) => LogOpenVpn(e.Data, secret);
+            started.ErrorDataReceived += (_, e) => LogOpenVpn(e.Data, secret);
+            started.BeginOutputReadLine();
+            started.BeginErrorReadLine();
 
-            using var management = await AttachAsync(process, port, secret);
+            // Only the first attempt is timed. Once the tunnel has been up, OpenVPN keeps
+            // trying by itself and so do we: the user said "connected" and has not taken it back.
+            using var limit = session.WasUp
+                ? null
+                : new Timer(_ => TimedOut(session, started), null, _timings.ConnectLimit, Timeout.InfiniteTimeSpan);
+
+            using var management = await AttachAsync(started, port, secret);
             session.Management = management;
             // OpenVPN has read both files by now; do not leave key material lying around.
             File.Delete(configPath);
@@ -262,43 +451,37 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
             while (await management.ReadAsync(CancellationToken.None) is { } message)
                 Handle(session, management, message, username, password);
 
-            if (!process.WaitForExit(5000))
-                Kill(process);
-            process.WaitForExit();
-            exitCode = process.ExitCode;
+            if (!started.WaitForExit(5000))
+                Kill(started);
+            started.WaitForExit();
+            exitCode = started.ExitCode;
         }
         catch (Exception e) when (e is UserError or IOException or SocketException
                                       or UnauthorizedAccessException or InvalidOperationException)
         {
             session.Error ??= e.Message;
-            Kill(session.OpenVpn);
+            // An OpenVPN we no longer listen to must not be left running: it would hold the
+            // adapter, and its tunnel would be one nobody is in charge of.
+            Kill(process);
+            try
+            {
+                process?.WaitForExit(5000);
+            }
+            catch (InvalidOperationException)
+            {
+                // it never started
+            }
         }
         finally
         {
+            session.Management = null;
+            session.OpenVpn = null;
+            process?.Dispose();
             File.Delete(configPath);
             File.Delete(secretPath);
-            try
-            {
-                platform.AfterStop();
-            }
-            catch (Exception e) when (e is UserError or IOException or UnauthorizedAccessException)
-            {
-                log.Add($"Temizlik sırasında hata: {e.Message}");
-            }
-
-            lock (_gate)
-            {
-                if (!session.StopRequested)
-                    _lastError = session.Error
-                        ?? (exitCode != 0 ? "OpenVPN beklenmedik şekilde kapandı; ayrıntı için günlüğe bakın." : null);
-                _session = null;
-                _tunnelAddress = null;
-                _since = null;
-                _phase = TunnelPhase.Disconnected;
-            }
-
-            log.Add(_lastError is null ? "Bağlantı kapatıldı" : $"Bağlantı kesildi: {_lastError}");
         }
+
+        return exitCode;
     }
 
     /// <summary>OpenVPN needs a moment before its management port accepts connections.</summary>
@@ -341,11 +524,13 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
                     "Private Key" => "Bu profilin özel anahtarı parola korumalı; bu henüz desteklenmiyor.",
                     _ => $"OpenVPN beklenmeyen bir bilgi istedi: {need.Kind}",
                 };
+                session.NeedsUser = true;
                 management.RequestExit();
                 break;
 
             case ManagementEvent.PasswordRejected:
                 session.Error = "Sunucu kullanıcı adını ya da parolayı reddetti.";
+                session.NeedsUser = true;
                 break;
 
             case ManagementEvent.State { Name: "CONNECTED", LocalAddress: { } address }:
@@ -354,7 +539,11 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
 
             case ManagementEvent.State { Name: "RECONNECTING" or "EXITING" } state:
                 if (state.Detail.Contains("auth-failure", StringComparison.OrdinalIgnoreCase))
+                {
                     session.Error ??= "Sunucu kullanıcı adını ya da parolayı reddetti.";
+                    session.NeedsUser = true;
+                }
+
                 if (state.Name == "RECONNECTING")
                     TunnelDown(session);
                 break;
@@ -374,6 +563,9 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
             _tunnelAddress = address;
             _since = DateTimeOffset.Now;
             _phase = TunnelPhase.Connected;
+            _lastError = null; // whatever interrupted it is over
+            session.WasUp = true;
+            session.UpSince = DateTimeOffset.UtcNow;
         }
 
         _metrics.Reset();
@@ -442,8 +634,10 @@ internal sealed partial class TunnelEngine(ServiceStore store, LogBuffer log, IT
         writer.Write(text);
     }
 
-    private static string? FindOpenVpn()
+    private string? FindOpenVpn()
     {
+        if (locateOpenVpn is not null)
+            return locateOpenVpn();
         try
         {
             return OpenVpnBinary.Locate(null);

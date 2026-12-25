@@ -19,10 +19,34 @@
                         <StackPanel Spacing="3">
                             <TextBlock Classes="heading" Text="Windows açıldığında başlat" />
                             <TextBlock Classes="muted"
-                                       Text="Uygulama penceresi açılmadan, saatin yanındaki simgelerin arasında başlar. VPN'e kendiliğinden bağlanmaz." />
+                                       Text="Uygulama penceresi açılmadan, saatin yanındaki simgelerin arasında başlar. VPN'e bağlanması için alttaki ayarı da açın." />
                         </StackPanel>
                         <ToggleButton Grid.Column="1" Theme="{StaticResource Switch}" Margin="16,0,0,0"
                                       IsChecked="{Binding StartWithSystem}" />
+                    </Grid>
+                </Border>
+
+                <Border Classes="card" Padding="18,14">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="heading" Text="Uygulama açıldığında VPN'e bağlan" />
+                            <TextBlock Classes="muted"
+                                       Text="AloneVpn her açıldığında, en son bağlandığınız sunucuya kendiliğinden bağlanır. Bağlantıyı siz keserseniz uygulama yeniden açılana kadar kesik kalır." />
+                        </StackPanel>
+                        <ToggleButton Grid.Column="1" Theme="{StaticResource Switch}" Margin="16,0,0,0"
+                                      IsChecked="{Binding ConnectOnStart}" />
+                    </Grid>
+                </Border>
+
+                <Border Classes="card" Padding="18,14" IsVisible="{Binding CanChooseDns}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="heading" Text="Alan adı sorgularını da VPN'den geçir" />
+                            <TextBlock Classes="muted"
+                                       Text="“Seçili uygulamalar” kipinde, VPN bağlıyken bu bilgisayarın bütün alan adı sorguları VPN üzerinden yapılır. İnternet sağlayıcınız bazı siteleri adından engelliyorsa açın. “Tüm trafik” kipinde sorgular zaten VPN'den geçer." />
+                        </StackPanel>
+                        <ToggleButton Grid.Column="1" Theme="{StaticResource Switch}" Margin="16,0,0,0"
+                                      IsChecked="{Binding DnsThroughTunnel}" />
                     </Grid>
                 </Border>
 

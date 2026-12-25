@@ -224,6 +224,52 @@ public class TunnelModeTests : IDisposable
 
         Assert.False(status.FullTunnelAvailable);
         Assert.Equal(TunnelMode.SelectedApps, status.Mode);
+        Assert.False(status.TunnelDnsAvailable);
+        Assert.False(status.DnsThroughTunnel);
+    }
+
+    // ---- name lookups through the tunnel -----------------------------------
+
+    [Fact]
+    public void The_choice_to_send_name_lookups_through_the_tunnel_is_kept_and_reported()
+    {
+        using (var engine = new TunnelEngine(
+                   _store, _log, new StubPlatform(false, supportsTunnelDns: true), Path.Combine(_directory, "run")))
+        {
+            Assert.True(engine.Status().TunnelDnsAvailable);
+            Assert.False(engine.Status().DnsThroughTunnel); // lookups stay on the normal connection until asked
+
+            engine.SetDnsThroughTunnel(true);
+
+            Assert.True(engine.Status().DnsThroughTunnel);
+        }
+
+        // Kept in the service's own file: another start of the service still knows.
+        var reopened = new ServiceStore(_directory, new FakeProtector());
+        Assert.True(reopened.DnsThroughTunnel());
+    }
+
+    [Fact]
+    public void A_system_that_cannot_redirect_name_lookups_says_so_and_refuses()
+    {
+        _store.SetDnsThroughTunnel(true); // a file carried over from a system that could
+        using var engine = Engine(supportsFullTunnel: true);
+
+        Assert.False(engine.Status().TunnelDnsAvailable);
+        Assert.False(engine.Status().DnsThroughTunnel);
+        Assert.Throws<UserError>(() => engine.SetDnsThroughTunnel(false));
+    }
+
+    [Fact]
+    public void The_protocol_sets_the_choice_for_name_lookups()
+    {
+        var tunnel = new FakeTunnel();
+        var dispatcher = new ControlDispatcher(tunnel, _store, _log);
+
+        var answer = Call(dispatcher, Methods.SetDns, new DnsRequest(true));
+
+        Assert.True(answer.Ok, answer.Error);
+        Assert.True(tunnel.DnsThroughTunnel);
     }
 
     private static Response Call(ControlDispatcher dispatcher, string method, object parameters)

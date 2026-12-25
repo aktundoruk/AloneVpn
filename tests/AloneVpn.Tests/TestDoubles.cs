@@ -11,13 +11,16 @@ internal sealed class FakeProtector : ISecretProtector
 }
 
 /// <summary>A platform that does nothing; enough for what the engine decides before OpenVPN is involved.</summary>
-internal sealed class StubPlatform(bool supportsFullTunnel) : ITunnelPlatform
+internal sealed class StubPlatform(bool supportsFullTunnel, bool supportsTunnelDns = false) : ITunnelPlatform
 {
     public int SocksPort => 1080;
     public bool RedirectorInstalled => true;
     public bool RedirectorActive => false;
     public bool LaunchesApps => false;
     public bool SupportsFullTunnel => supportsFullTunnel;
+    public bool SupportsTunnelDns => supportsTunnelDns;
+    public int AppsChangedCalls;
+    public void Interrupted() { }
     public void CheckReady() { }
     public void BeforeStart() { }
 
@@ -27,7 +30,7 @@ internal sealed class StubPlatform(bool supportsFullTunnel) : ITunnelPlatform
     public void TunnelUp(string address) { }
     public void TunnelDown() { }
     public void AfterStop() { }
-    public void AppsChanged() { }
+    public void AppsChanged() => Interlocked.Increment(ref AppsChangedCalls);
     public void Launch(CallerIdentity? caller, LaunchRequest request) { }
     public TunnelCounters? ReadCounters() => null;
     public Task<double?> ProbeLatencyAsync(CancellationToken cancellation) => Task.FromResult<double?>(null);
@@ -46,6 +49,9 @@ internal sealed class FakeTunnel : ITunnelController
         new(Phase, ProfileId, null, null, null, null, 1080, true, true, false, "test", Mode: Mode);
 
     public void SetMode(TunnelMode mode) => Mode = mode;
+
+    public bool DnsThroughTunnel;
+    public void SetDnsThroughTunnel(bool on) => DnsThroughTunnel = on;
 
     public void Connect(string profileId) => ConnectedTo = profileId;
     public void Disconnect() => Phase = TunnelPhase.Disconnected;

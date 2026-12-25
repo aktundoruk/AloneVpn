@@ -38,6 +38,7 @@ internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort) : ITunnelP
     public bool RedirectorActive => false;
     public bool LaunchesApps => false;
     public bool SupportsFullTunnel => true;
+    public bool SupportsTunnelDns => false;
 
     public void CheckReady()
     {
@@ -115,6 +116,9 @@ internal sealed class MacTunnelPlatform(LogBuffer log, int socksPort) : ITunnelP
             _socks = null;
         }
     }
+
+    /// <summary>Everything is undone and set up again, exactly as for a new connection.</summary>
+    public void Interrupted() => AfterStop();
 
     public void AfterStop()
     {

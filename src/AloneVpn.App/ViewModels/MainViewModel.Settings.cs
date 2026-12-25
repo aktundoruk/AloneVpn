@@ -1,4 +1,5 @@
 using System.Security;
+using AloneVpn.Ipc;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AloneVpn.App.ViewModels;
@@ -73,5 +74,73 @@ public partial class MainViewModel
             return;
         _settings.CloseToTray = value;
         _settings.Save();
+    }
+
+    // ---- connecting without being asked ---------------------------------
+
+    /// <summary>Connect to the server used last whenever the app starts.</summary>
+    [ObservableProperty] private bool _connectOnStart;
+
+    /// <summary>Once per run of the app, whatever came of it.</summary>
+    private bool _connectOnStartDone;
+
+    partial void OnConnectOnStartChanged(bool value)
+    {
+        if (_settings.ConnectOnStart == value)
+            return;
+        _settings.ConnectOnStart = value;
+        _settings.Save();
+    }
+
+    /// <summary>
+    /// The first time the service has answered: connect if the user asked for
+    /// that and nothing is connected. Never a second time, so that a "Bağlantıyı
+    /// kes" stays what the user said until the app is started again.
+    /// </summary>
+    private async Task ConnectOnStartAsync()
+    {
+        if (_connectOnStartDone)
+            return;
+        _connectOnStartDone = true;
+
+        if (!ConnectOnStart || Status is not { Phase: TunnelPhase.Disconnected })
+            return;
+        // Only the server "Bağlan" was last pressed for, and only when nothing has to be asked.
+        var profile = Profiles.FirstOrDefault(p => p.Id == _settings.LastProfileId)?.Profile;
+        if (profile is null || (profile.NeedsCredentials && !profile.HasCredentials))
+            return;
+
+        try
+        {
+            Status = await _client.CallAsync<StatusDto>(Methods.Connect, new ProfileIdRequest(profile.Id));
+        }
+        catch (ServiceErrorException e)
+        {
+            Error = e.Message;
+        }
+    }
+
+    // ---- name lookups through the tunnel (Windows) ------------------------
+
+    /// <summary>The service offers the choice; an older one, and other systems, do not.</summary>
+    public bool CanChooseDns => Status?.TunnelDnsAvailable == true;
+
+    /// <summary>What the switch shows: the service's answer, not what was last clicked.</summary>
+    public bool DnsThroughTunnel
+    {
+        get => Status?.DnsThroughTunnel == true;
+        set
+        {
+            if (Status is null || Status.DnsThroughTunnel == value)
+                return;
+            _ = SetDnsThroughTunnelAsync(value);
+        }
+    }
+
+    private async Task SetDnsThroughTunnelAsync(bool on)
+    {
+        await GuardAsync(async () =>
+            Status = await _client.CallAsync<StatusDto>(Methods.SetDns, new DnsRequest(on)));
+        OnPropertyChanged(nameof(DnsThroughTunnel)); // a refusal puts the switch back
     }
 }

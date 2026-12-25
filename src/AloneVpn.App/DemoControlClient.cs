@@ -12,6 +12,7 @@ namespace AloneVpn.App;
 ///   empty         first start: no server yet
 ///   outdated      connected to a service of an older version
 ///   update        connected, and a newer version has been published
+///   reconnecting  the tunnel dropped and is being built again
 /// Nothing the user does in this mode reaches a real service or the network.
 /// </summary>
 internal sealed class DemoControlClient(string scenario) : ControlClient
@@ -19,6 +20,7 @@ internal sealed class DemoControlClient(string scenario) : ControlClient
     private readonly DateTimeOffset _since = DateTimeOffset.Now - TimeSpan.FromSeconds(754);
     private int _tick;
     private TunnelMode _mode = TunnelMode.SelectedApps;
+    private bool _dnsThroughTunnel;
     private List<string> _apps = scenario == "empty" ? [] : ["Discord.exe", "Telegram.exe"];
 
     public override Task<JsonElement?> CallAsync(
@@ -26,12 +28,15 @@ internal sealed class DemoControlClient(string scenario) : ControlClient
     {
         if (method == Methods.SetMode && parameters is ModeRequest request)
             _mode = request.Mode;
+        if (method == Methods.SetDns && parameters is DnsRequest dns)
+            _dnsThroughTunnel = dns.ThroughTunnel;
         if (method == Methods.SetApps && parameters is AppsDto wanted)
             _apps = wanted.Apps.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         object answer = method switch
         {
-            Methods.Status or Methods.Connect or Methods.Disconnect or Methods.Launch or Methods.SetMode => Status(),
+            Methods.Status or Methods.Connect or Methods.Disconnect or Methods.Launch or Methods.SetMode
+                or Methods.SetDns => Status(),
             Methods.ListProfiles or Methods.DeleteProfile or Methods.SetCredentials => Profiles(),
             Methods.GetApps or Methods.SetApps => new AppsDto(_apps),
             Methods.Log => new LogDto(3,
@@ -57,7 +62,15 @@ internal sealed class DemoControlClient(string scenario) : ControlClient
         if (scenario is "disconnected" or "empty")
             return new StatusDto(
                 TunnelPhase.Disconnected, null, null, null, null, null, 1080, true, true, false, version,
-                Mode: _mode, FullTunnelAvailable: true);
+                Mode: _mode, FullTunnelAvailable: true,
+                DnsThroughTunnel: _dnsThroughTunnel, TunnelDnsAvailable: true);
+        if (scenario == "reconnecting")
+            return new StatusDto(
+                TunnelPhase.Reconnecting, "demo", "Ev", null, null,
+                "OpenVPN beklenmedik şekilde kapandı; ayrıntı için günlüğe bakın.", 1080, true, true,
+                RedirectorActive: _mode == TunnelMode.SelectedApps, version,
+                Mode: _mode, FullTunnelAvailable: true,
+                DnsThroughTunnel: _dnsThroughTunnel, TunnelDnsAvailable: true);
 
         _tick++;
         var metrics = scenario == "outdated"
@@ -75,7 +88,8 @@ internal sealed class DemoControlClient(string scenario) : ControlClient
             TunnelPhase.Connected, "demo", "Ev", "10.8.0.2", _since, null, 1080, true, true,
             RedirectorActive: _mode == TunnelMode.SelectedApps, version,
             LaunchesApps: false, metrics, _mode,
-            FullTunnelAvailable: scenario != "outdated"); // an older service knows no such switch
+            FullTunnelAvailable: scenario != "outdated", // an older service knows no such switch
+            DnsThroughTunnel: _dnsThroughTunnel, TunnelDnsAvailable: scenario != "outdated");
     }
 
     /// <summary>What the update check finds in the given scenario.</summary>

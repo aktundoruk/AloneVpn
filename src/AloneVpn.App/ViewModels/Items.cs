@@ -115,3 +115,16 @@ public sealed class AvailableApp(string title, string detail, string entry, Func
         || Detail.Contains(search, StringComparison.CurrentCultureIgnoreCase)
         || Entry.Contains(search, StringComparison.CurrentCultureIgnoreCase);
 }
+
+/// <summary>What the icon beside the clock says about the connection.</summary>
+public enum TrayState
+{
+    /// <summary>Nothing connected (or no service to ask).</summary>
+    Off,
+
+    /// <summary>A connection is being made, mended or ended.</summary>
+    Busy,
+
+    /// <summary>The tunnel is up.</summary>
+    On,
+}

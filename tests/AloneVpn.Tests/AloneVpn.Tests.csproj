@@ -15,6 +15,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AloneVpn\AloneVpn.csproj" />
+    <!-- The stand-in OpenVPN is started as a program by TunnelEngineTests; referencing it puts it beside the tests. -->
+    <ProjectReference Include="..\FakeOpenVpn\FakeOpenVpn.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
 

@@ -60,6 +60,10 @@ internal sealed class ControlDispatcher(ITunnelController tunnel, ServiceStore s
                 tunnel.SetMode(Parameters<ModeRequest>(request).Mode);
                 return tunnel.Status();
 
+            case Methods.SetDns:
+                tunnel.SetDnsThroughTunnel(Parameters<DnsRequest>(request).ThroughTunnel);
+                return tunnel.Status();
+
             case Methods.ListProfiles:
                 return store.Profiles();
 

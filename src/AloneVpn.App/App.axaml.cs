@@ -81,6 +81,8 @@ public partial class App : Application
                     viewModel.HasBackgroundMode = true;
                     if (Program.Instance is { } instance)
                         instance.Activated += () => Dispatcher.UIThread.Post(presence.Show);
+                    if (Environment.GetEnvironmentVariable("ALONEVPN_APP_PANELCHECK") is { Length: > 0 } report)
+                        _ = presence.CheckPanelAsync(report);
 
                     // Started by Windows at sign-in: stay beside the clock until asked for.
                     background = desktop.Args?.Contains(StartupEntry.BackgroundArgument) == true;
@@ -113,6 +115,10 @@ public partial class App : Application
     ///   ALONEVPN_APP_SNAPSHOT=path  save a picture of the window after a moment, then exit
     ///   ALONEVPN_APP_DEMO=scenario  show made-up data instead of asking the service (see DemoControlClient)
     ///   ALONEVPN_APP_NOTICE=1       with SNAPSHOT: take the picture of the "stays in the background" notice instead
+    ///   ALONEVPN_APP_PANEL=1        with SNAPSHOT: of the small panel that opens at the icon beside the clock
+    ///   ALONEVPN_APP_TRAYNOTICE=1   with SNAPSHOT: of the few words shown beside the clock when the connection drops
+    ///   ALONEVPN_APP_TRAYICON=#hex  with SNAPSHOT: save the icon beside the clock with a dot of that colour
+    ///   ALONEVPN_APP_PANELCHECK=file  open and close the real panel and notice as clicks would, write what happened, exit
     /// </summary>
     private static void ApplyDeveloperSwitches(
         IClassicDesktopStyleApplicationLifetime desktop, Window window, MainViewModel viewModel)
@@ -151,6 +157,32 @@ public partial class App : Application
         {
             subject = new CloseNoticeWindow();
             subject.Show();
+        }
+        else if (Environment.GetEnvironmentVariable("ALONEVPN_APP_PANEL") == "1")
+        {
+            subject = new TrayPanelWindow { DataContext = viewModel };
+            subject.Show();
+        }
+        else if (Environment.GetEnvironmentVariable("ALONEVPN_APP_TRAYNOTICE") == "1")
+        {
+            var notice = new TrayNoticeWindow();
+            notice.Announce(
+                "VPN bağlantısı koptu",
+                "Yeniden bağlanılıyor. Seçili uygulamalar o zamana kadar bağlantısız kalır.", TrayState.Busy);
+            subject = notice;
+        }
+
+        // The icon beside the clock cannot be photographed as a window; its picture is saved as it is drawn.
+        if (Environment.GetEnvironmentVariable("ALONEVPN_APP_TRAYICON") is { Length: > 0 } dot)
+        {
+            DispatcherTimer.RunOnce(() =>
+            {
+                using (var picture = TrayIcons.Draw(Avalonia.Media.Color.Parse(dot)))
+                using (var file = File.Create(snapshot))
+                    picture.Save(file);
+                desktop.Shutdown();
+            }, TimeSpan.FromSeconds(1));
+            return;
         }
 
         DispatcherTimer.RunOnce(() =>

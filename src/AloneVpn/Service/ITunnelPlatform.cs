@@ -33,6 +33,9 @@ internal interface ITunnelPlatform
     /// <summary>This system can send the whole machine's traffic through the tunnel (<see cref="TunnelMode.AllTraffic"/>).</summary>
     bool SupportsFullTunnel { get; }
 
+    /// <summary>See <see cref="StatusDto.TunnelDnsAvailable"/>.</summary>
+    bool SupportsTunnelDns { get; }
+
     /// <param name="mode">
     /// What this connection carries. It holds until <see cref="AfterStop"/>:
     /// changing it means starting OpenVPN again. Only systems with
@@ -47,7 +50,15 @@ internal interface ITunnelPlatform
     /// <summary>The tunnel dropped and OpenVPN is reconnecting.</summary>
     void TunnelDown();
 
-    /// <summary>OpenVPN has exited; undo everything.</summary>
+    /// <summary>
+    /// OpenVPN went away without being asked to and is about to be started again.
+    /// Where the system can, the listed programs are kept off the normal connection
+    /// until the tunnel is back. <see cref="BeforeStart"/> follows, and
+    /// <see cref="AfterStop"/> still comes once, at the very end.
+    /// </summary>
+    void Interrupted();
+
+    /// <summary>OpenVPN has exited for good; undo everything. Safe to call after <see cref="Interrupted"/>.</summary>
     void AfterStop();
 
     /// <summary>The list of tunnelled programs changed while a tunnel is up.</summary>

@@ -30,7 +30,9 @@ public class TunnelMetricsTests
         public bool RedirectorInstalled => true;
         public bool RedirectorActive => false;
         public bool LaunchesApps => false;
-    public bool SupportsFullTunnel => false;
+        public bool SupportsFullTunnel => false;
+        public bool SupportsTunnelDns => false;
+        public void Interrupted() { }
         public void CheckReady() { }
         public void BeforeStart() { }
         public List<string> OpenVpnArguments(

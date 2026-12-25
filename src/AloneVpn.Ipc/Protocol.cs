@@ -55,6 +55,12 @@ public static class Methods
     /// <summary>Choose what goes through the tunnel: the listed programs, or the whole machine.</summary>
     public const string SetMode = "mode.set";
 
+    /// <summary>
+    /// Windows: whether the machine's name lookups go through the tunnel while the
+    /// listed programs are in it. See <see cref="StatusDto.DnsThroughTunnel"/>.
+    /// </summary>
+    public const string SetDns = "dns.set";
+
     /// <summary>Linux only: start a program inside the tunnel, as the calling user.</summary>
     public const string Launch = "apps.launch";
 }
@@ -96,6 +102,11 @@ public enum TunnelPhase
 /// </param>
 /// <param name="Mode">What the user chose to send through the tunnel; kept between connections.</param>
 /// <param name="FullTunnelAvailable">This system can carry the whole machine's traffic (<see cref="TunnelMode.AllTraffic"/>).</param>
+/// <param name="DnsThroughTunnel">
+/// The user's choice for <see cref="TunnelMode.SelectedApps"/>: name lookups of the whole
+/// machine go through the tunnel while it is up (they cannot be told apart by program).
+/// </param>
+/// <param name="TunnelDnsAvailable">This system offers that choice (<see cref="Methods.SetDns"/>).</param>
 public sealed record StatusDto(
     TunnelPhase Phase,
     string? ProfileId,
@@ -111,7 +122,9 @@ public sealed record StatusDto(
     bool LaunchesApps = false,
     MetricsDto? Metrics = null,
     TunnelMode Mode = TunnelMode.SelectedApps,
-    bool FullTunnelAvailable = false);
+    bool FullTunnelAvailable = false,
+    bool DnsThroughTunnel = false,
+    bool TunnelDnsAvailable = false);
 
 /// <summary>
 /// What is known about the tunnel's traffic while it is up. Totals count from
@@ -156,6 +169,8 @@ public sealed record ImportProfileResult(ProfileDto Profile, IReadOnlyList<strin
 public sealed record ProfileIdRequest(string ProfileId);
 
 public sealed record ModeRequest(TunnelMode Mode);
+
+public sealed record DnsRequest(bool ThroughTunnel);
 
 /// <param name="Name">The new display name; null leaves it.</param>
 /// <param name="Content">The new profile text; null leaves the connection settings. Stored credentials are kept either way.</param>

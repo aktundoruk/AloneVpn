@@ -111,6 +111,7 @@ public partial class MainViewModel
         _settings = settings;
         CheckForUpdates = settings.CheckForUpdates;
         CloseToTray = settings.CloseToTray;
+        ConnectOnStart = settings.ConnectOnStart;
     }
 
     partial void OnCheckForUpdatesChanged(bool value)
