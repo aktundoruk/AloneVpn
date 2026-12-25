@@ -6,11 +6,11 @@ Yalnızca seçtiğin uygulamaların trafiğini tünele sokan OpenVPN istemcisi. 
 
 | | |
 |---|---|
-| **Windows** (64 bit) | **[AloneVpn-Setup-0.5.1.exe](https://github.com/aktundoruk/AloneVpn/releases/download/v0.5.1/AloneVpn-Setup-0.5.1.exe)** · [kurulumda ne olur](#windowsa-kurulum) |
+| **Windows** (64 bit) | **[AloneVpn-Setup-0.6.0.exe](https://github.com/aktundoruk/AloneVpn/releases/download/v0.6.0/AloneVpn-Setup-0.6.0.exe)** · [kurulumda ne olur](#windowsa-kurulum) |
 | **Mac** (Apple Silicon: M1 ve sonrası, macOS 12+) | **[AloneVpn-Setup-0.5.0.pkg](https://github.com/aktundoruk/AloneVpn/releases/download/mac-v0.5.0/AloneVpn-Setup-0.5.0.pkg)** · [kurulumda ne olur](#maca-kurulum) |
 | Linux | hazır paket yok, [kaynaktan derlenir](#masaüstü-uygulaması-linux) |
 
-Bağlantıya tıklayınca dosya iner; çift tıklayıp kurarsın. İçerdiği başka yazılımlar ve lisansları: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Windows ve Mac ayrı sürümlerle ilerler (Windows `v0.5.1`, Mac `mac-v0.5.0` gibi); bütün sürümler: [Releases](https://github.com/aktundoruk/AloneVpn/releases).
+Bağlantıya tıklayınca dosya iner; çift tıklayıp kurarsın. İçerdiği başka yazılımlar ve lisansları: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Windows ve Mac ayrı sürümlerle ilerler (Windows `v0.6.0`, Mac `mac-v0.5.0` gibi); bütün sürümler: [Releases](https://github.com/aktundoruk/AloneVpn/releases).
 
 ## Önce: bir OpenVPN sunucusu gerekir
 
