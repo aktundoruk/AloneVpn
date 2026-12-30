@@ -92,10 +92,12 @@
                         </Border>
 
                         <Border Classes="banner warning" Margin="0,0,0,10" IsVisible="{Binding EngineMissing}">
-                            <Grid ColumnDefinitions="Auto,*">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
                                 <c:Icon Classes="lead" Data="{StaticResource IconAlert}" />
                                 <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"
-                                           Text="OpenVPN bulunamadı. Bağlanabilmek için OpenVPN topluluk sürümünü kurun." />
+                                           Text="{Binding EngineMissingText}" />
+                                <Button Grid.Column="2" Classes="primary" Margin="12,0,0,0" Content="Kurulumu indir"
+                                        IsVisible="{Binding SetupBringsEngine}" Command="{Binding OpenSetupPageCommand}" />
                             </Grid>
                         </Border>
 

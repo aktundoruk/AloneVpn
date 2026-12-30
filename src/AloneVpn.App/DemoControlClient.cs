@@ -10,6 +10,7 @@ namespace AloneVpn.App;
 ///   connected     a tunnel that has been up for a while, with traffic
 ///   disconnected  one server, not connected
 ///   empty         first start: no server yet
+///   noengine      one server, and OpenVPN is not on the computer
 ///   outdated      connected to a service of an older version
 ///   update        connected, and a newer version has been published
 ///   reconnecting  the tunnel dropped and is being built again
@@ -59,9 +60,10 @@ internal sealed class DemoControlClient(string scenario) : ControlClient
         var version = scenario == "outdated"
             ? "0.1.0"
             : typeof(DemoControlClient).Assembly.GetName().Version?.ToString(3) ?? "";
-        if (scenario is "disconnected" or "empty")
+        if (scenario is "disconnected" or "empty" or "noengine")
             return new StatusDto(
-                TunnelPhase.Disconnected, null, null, null, null, null, 1080, true, true, false, version,
+                TunnelPhase.Disconnected, null, null, null, null, null, 1080,
+                EngineInstalled: scenario != "noengine", true, false, version,
                 Mode: _mode, FullTunnelAvailable: true,
                 DnsThroughTunnel: _dnsThroughTunnel, TunnelDnsAvailable: true);
         if (scenario == "reconnecting")

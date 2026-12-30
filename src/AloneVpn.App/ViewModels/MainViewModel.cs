@@ -84,6 +84,13 @@ public partial class MainViewModel : ViewModelBase
     public bool RedirectorMissing => Status is { RedirectorInstalled: false };
     public bool EngineMissing => Status is { EngineInstalled: false };
 
+    /// <summary>Setup brings OpenVPN along on Windows and macOS; on Linux it is the distribution's package.</summary>
+    public bool SetupBringsEngine => !OperatingSystem.IsLinux();
+
+    public string EngineMissingText => SetupBringsEngine
+        ? "Bağlanmak için gereken OpenVPN bu bilgisayarda bulunamadı. AloneVpn kurulumunu yeniden çalıştırın; eksik parçayı kendisi kurar, sunucularınız korunur."
+        : "Bağlanmak için gereken OpenVPN bu bilgisayarda bulunamadı. Dağıtımınızın \"openvpn\" paketini kurun.";
+
     /// <summary>
     /// The name and password are asked for on the home page only when there is
     /// something to ask: none are stored yet, or the last attempt failed (a

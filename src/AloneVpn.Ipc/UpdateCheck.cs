@@ -71,6 +71,10 @@ public static class UpdateCheck
     /// <summary>The release asset this system installs, e.g. AloneVpn-Setup-0.6.0.pkg.</summary>
     public static string InstallerName(string version) => $"AloneVpn-Setup-{version}{InstallerExtension}";
 
+    /// <summary>The page of this system's release of <paramref name="version"/>; all releases when it is not a version.</summary>
+    public static string ReleasePage(string version) =>
+        Normalize(version) is { } known ? $"{ReleasesPage}/tag/{TagPrefix}{known}" : ReleasesPage;
+
     /// <summary>
     /// The newest published version when it is newer than <paramref name="currentVersion"/>,
     /// otherwise null (also when nothing has been published yet).

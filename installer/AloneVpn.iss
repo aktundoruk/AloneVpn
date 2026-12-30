@@ -81,6 +81,8 @@ turkish.StatusService=AloneVpn servisi kuruluyor...
 english.StatusService=Installing the AloneVpn service...
 turkish.SomeFailed=AloneVpn kuruldu, ancak şu bileşenler kurulamadı:%n%1%n%nBunlar olmadan bazı özellikler çalışmaz. Kurulumu yeniden çalıştırarak tekrar deneyebilirsiniz.
 english.SomeFailed=AloneVpn was installed, but these components could not be installed:%n%1%n%nSome features will not work without them. Run setup again to retry.
+turkish.OpenVpnElsewhere=OpenVPN bu bilgisayarda yarım ya da başka bir klasörde kurulu olabilir. Windows Ayarları > Uygulamalar'dan OpenVPN'i kaldırıp bu kurulumu yeniden çalıştırın.
+english.OpenVpnElsewhere=OpenVPN may be incomplete or installed in another folder. Remove OpenVPN in Windows Settings > Apps and run this setup again.
 turkish.BadSignature=İndirilen Microsoft Visual C++ çalışma zamanının imzası doğrulanamadı; kurulmadı.
 english.BadSignature=The signature of the downloaded Microsoft Visual C++ runtime could not be verified; it was not installed.
 
@@ -260,6 +262,30 @@ begin
     Failed := Failed + #13#10 + '- ' + Name + ' (' + IntToStr(Code) + ')';
 end;
 
+{ Windows Installer can report success and still leave no openvpn.exe: when it
+  has the product on record (its files were deleted, or it is in another folder)
+  it changes nothing, and 1638 above counts as done. So the file itself is what
+  is checked, after one attempt to put missing files back. }
+procedure InstallOpenVpn(const Package: String; var Failed: String);
+var
+  Problem: String;
+begin
+  Problem := '';
+  { Only the tunnel engine and its TAP driver: no second tray program, no autostart. }
+  RunStep(CustomMessage('StatusOpenVpn'), 'OpenVPN', ExpandConstant('{sys}\msiexec.exe'),
+    '/i "' + Package + '" ADDLOCAL=OpenVPN,Drivers,Drivers.TAPWindows6 /qn /norestart', Problem);
+  if (Problem = '') and OpenVpnMissing then
+    RunStep(CustomMessage('StatusOpenVpn'), 'OpenVPN', ExpandConstant('{sys}\msiexec.exe'),
+      '/i "' + Package + '" REINSTALL=ALL REINSTALLMODE=omus /qn /norestart', Problem);
+  if OpenVpnMissing then
+  begin
+    if Problem = '' then
+      Problem := #13#10 + '- OpenVPN';
+    Problem := Problem + #13#10 + '  ' + CustomMessage('OpenVpnElsewhere');
+  end;
+  Failed := Failed + Problem;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Failed, Tmp: String;
@@ -270,10 +296,8 @@ begin
   Failed := '';
   Tmp := ExpandConstant('{tmp}');
 
-  { Only the tunnel engine and its TAP driver: no second tray program, no autostart. }
   if NeedOpenVpn then
-    RunStep(CustomMessage('StatusOpenVpn'), 'OpenVPN', ExpandConstant('{sys}\msiexec.exe'),
-      '/i "' + Tmp + '\openvpn.msi" ADDLOCAL=OpenVPN,Drivers,Drivers.TAPWindows6 /qn /norestart', Failed);
+    InstallOpenVpn(Tmp + '\openvpn.msi', Failed);
 
   if NeedVcRuntime then
   begin

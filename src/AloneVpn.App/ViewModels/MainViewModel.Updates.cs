@@ -241,6 +241,10 @@ public partial class MainViewModel
             OpenInBrowser(_update.PageUrl);
     }
 
+    /// <summary>OpenVPN is missing: this version's setup, which installs what is missing.</summary>
+    [RelayCommand]
+    private void OpenSetupPage() => OpenInBrowser(UpdateCheck.ReleasePage(AppVersion));
+
     [RelayCommand]
     private async Task InstallUpdateAsync()
     {

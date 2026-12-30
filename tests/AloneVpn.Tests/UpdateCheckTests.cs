@@ -91,6 +91,15 @@ public class UpdateCheckTests : IDisposable
             OperatingSystem.IsMacOS() ? "AloneVpn-Setup-0.6.0.pkg" : "AloneVpn-Setup-0.6.0.exe",
             UpdateCheck.InstallerName("0.6.0"));
 
+    [Theory]
+    [InlineData("0.6.0", "/tag/{0}0.6.0")]
+    [InlineData("", "")]
+    [InlineData("../../evil", "")]
+    public void A_versions_release_page_is_on_this_projects_releases(string version, string expected) =>
+        Assert.Equal(
+            "https://github.com/" + UpdateCheck.Repository + "/releases" + string.Format(expected, UpdateCheck.TagPrefix),
+            UpdateCheck.ReleasePage(version));
+
     [Fact]
     public void Another_systems_releases_are_not_this_systems_updates()
     {

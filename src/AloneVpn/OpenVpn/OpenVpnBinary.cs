@@ -22,7 +22,11 @@ internal static partial class OpenVpnBinary
         dirs.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
         if (OperatingSystem.IsWindows())
-            dirs.Add(@"C:\Program Files\OpenVPN\bin");
+            // Where its installer puts it. Not always on C:, so Windows is asked. A folder of the user's own
+            // choice is not looked up: the service runs this file with full privileges, and outside
+            // Program Files an ordinary user may be able to replace it.
+            dirs.Add(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "OpenVPN", "bin"));
         else
             // The last two are where Homebrew puts it on macOS (Apple Silicon, Intel); a service has no user PATH.
             dirs.AddRange(["/usr/sbin", "/usr/local/sbin", "/sbin", "/opt/homebrew/sbin", "/opt/homebrew/bin"]);
